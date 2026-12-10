@@ -67,6 +67,7 @@ private:
     void optionsChanged();
     void showContextMenu(const QPoint& pos);
     void showAbout();
+    void compareFiles();
     cc::CompareOptions currentOptions() const;
     QString cleanPath(const QString& text) const;
 

@@ -140,6 +140,12 @@ void MainWindow::buildUi() {
     // ---- menu bar ----
     auto* menuBar = this->menuBar();
 
+    auto* fileMenu = menuBar->addMenu(tr("&File"));
+    compareFilesAct_ = fileMenu->addAction(tr("Compare Two &Files..."));
+    compareFilesAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_O));
+    compareFilesAct_->setToolTip(tr("Compare two individual files (Ctrl+O)"));
+    connect(compareFilesAct_, &QAction::triggered, this, &MainWindow::compareFiles);
+
     auto* viewMenu = menuBar->addMenu(tr("&View"));
     themeGroup_ = new QActionGroup(this);
     themeGroup_->setExclusive(true);
@@ -806,6 +812,130 @@ void MainWindow::updateActions() {
         }
     }
     mergeFileAct_->setEnabled(canMerge);
+}
+
+void MainWindow::compareFiles() {
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Compare Two Files"));
+    dlg.setMinimumWidth(500);
+    auto* layout = new QVBoxLayout(&dlg);
+
+    auto* leftRow = new QHBoxLayout;
+    auto* leftEdit = new QLineEdit(&dlg);
+    leftEdit->setPlaceholderText(tr("Left file path"));
+    auto* leftBrowse = new QPushButton(tr("Browse..."), &dlg);
+    connect(leftBrowse, &QPushButton::clicked, &dlg, [&dlg, leftEdit] {
+        QString f = QFileDialog::getOpenFileName(&dlg, QObject::tr("Select Left File"));
+        if (!f.isEmpty()) leftEdit->setText(f);
+    });
+    leftRow->addWidget(new QLabel(tr("Left:"), &dlg));
+    leftRow->addWidget(leftEdit, 1);
+    leftRow->addWidget(leftBrowse);
+
+    auto* rightRow = new QHBoxLayout;
+    auto* rightEdit = new QLineEdit(&dlg);
+    rightEdit->setPlaceholderText(tr("Right file path"));
+    auto* rightBrowse = new QPushButton(tr("Browse..."), &dlg);
+    connect(rightBrowse, &QPushButton::clicked, &dlg, [&dlg, rightEdit] {
+        QString f = QFileDialog::getOpenFileName(&dlg, QObject::tr("Select Right File"));
+        if (!f.isEmpty()) rightEdit->setText(f);
+    });
+    rightRow->addWidget(new QLabel(tr("Right:"), &dlg));
+    rightRow->addWidget(rightEdit, 1);
+    rightRow->addWidget(rightBrowse);
+
+    auto* btnRow = new QHBoxLayout;
+    btnRow->addStretch();
+    auto* compareBtn = new QPushButton(tr("Compare"), &dlg);
+    compareBtn->setDefault(true);
+    auto* cancelBtn = new QPushButton(tr("Cancel"), &dlg);
+    btnRow->addWidget(compareBtn);
+    btnRow->addWidget(cancelBtn);
+
+    layout->addLayout(leftRow);
+    layout->addLayout(rightRow);
+    layout->addLayout(btnRow);
+
+    connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
+    connect(compareBtn, &QPushButton::clicked, &dlg, [&dlg, leftEdit, rightEdit] {
+        if (leftEdit->text().isEmpty() || rightEdit->text().isEmpty()) {
+            QMessageBox::warning(&dlg, QObject::tr("Missing Path"), QObject::tr("Please select both files."));
+            return;
+        }
+        if (!QFileInfo(leftEdit->text()).isFile()) {
+            QMessageBox::warning(&dlg, QObject::tr("Not a File"), QObject::tr("Left path is not a file."));
+            return;
+        }
+        if (!QFileInfo(rightEdit->text()).isFile()) {
+            QMessageBox::warning(&dlg, QObject::tr("Not a File"), QObject::tr("Right path is not a file."));
+            return;
+        }
+        dlg.accept();
+    });
+
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    const QString lp = QFileInfo(leftEdit->text()).absoluteFilePath();
+    const QString rp = QFileInfo(rightEdit->text()).absoluteFilePath();
+    const QString name = QFileInfo(lp).fileName();
+
+    // Create a lightweight file compare window
+    auto* win = new QMainWindow(this);
+    win->setAttribute(Qt::WA_DeleteOnClose);
+    win->setWindowTitle(tr("CodeCompare - %1").arg(name));
+    win->resize(1100, 700);
+
+    auto* dv = new DiffView(win);
+    win->setCentralWidget(dv);
+
+    auto* tb = win->addToolBar(tr("Navigation"));
+    tb->setMovable(false);
+    tb->setIconSize(QSize(16, 16));
+
+    QStyle* st = win->style();
+    auto* prevAct = tb->addAction(st->standardIcon(QStyle::SP_ArrowUp), tr("Previous change"));
+    prevAct->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F7));
+    connect(prevAct, &QAction::triggered, dv, &DiffView::prevChange);
+
+    auto* nextAct = tb->addAction(st->standardIcon(QStyle::SP_ArrowDown), tr("Next change"));
+    nextAct->setShortcut(QKeySequence(Qt::Key_F7));
+    connect(nextAct, &QAction::triggered, dv, &DiffView::nextChange);
+
+    tb->addSeparator();
+
+    auto* mergeAct = tb->addAction(tr("Open in Merge View"));
+    mergeAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_M));
+    cc::CompareOptions opts = currentOptions();
+    connect(mergeAct, &QAction::triggered, win, [lp, rp, opts, win] {
+        auto* mw = new MergeWindow(lp, rp, opts, win);
+        mw->show();
+    });
+
+    // View menu for theme in file compare window
+    auto* viewMenu = win->menuBar()->addMenu(tr("&View"));
+    auto* tg = new QActionGroup(win);
+    tg->setExclusive(true);
+    const QStringList themeNames = {tr("System theme"), tr("Light"), tr("Dark")};
+    for (int i = 0; i < themeNames.size(); ++i) {
+        QAction* a = tg->addAction(themeNames[i]);
+        a->setCheckable(true);
+        a->setData(i);
+        if (i == static_cast<int>(Theme::mode())) a->setChecked(true);
+    }
+    viewMenu->addActions(tg->actions());
+    connect(tg, &QActionGroup::triggered, win, [](QAction* a) {
+        Theme::setMode(static_cast<ThemeMode>(a->data().toInt()));
+        Theme::saveSettings();
+    });
+
+    connect(dv, &DiffView::navigationChanged, win, [dv, prevAct, nextAct] {
+        prevAct->setEnabled(dv->hasPrevChange());
+        nextAct->setEnabled(dv->hasNextChange());
+    });
+
+    cc::CompareOptions showOpts = currentOptions();
+    dv->showFiles(lp, rp, name, showOpts);
+    win->show();
 }
 
 void MainWindow::showAbout() {
