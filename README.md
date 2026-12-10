@@ -51,6 +51,10 @@ An offline Windows desktop tool that compares two folders or workspaces and show
   - an overview bar showing where all changes are in a file
   - filters such as "Differences only", plus a name search
 - **Command-line tool** `codecompare-cli` for scripts and CI. It prints a list of changes, unified diffs (patch format) or a numstat summary.
+- **Syntax highlighting** for 15+ languages: C, C++, Python, JavaScript, TypeScript, Java, Rust, Go, HTML, CSS, Shell, JSON, SQL, YAML, TOML and Markdown. Colours adapt to light and dark themes.
+- **Dark mode.** Toggle between System, Light and Dark themes from the View menu. The choice is remembered across sessions.
+- **Search in diffs.** Press Ctrl+F in any diff or merge view to find text. Matches are highlighted in yellow, the current match in orange. Navigate with the arrow buttons or Enter / Shift+Enter. Case-sensitive search is optional.
+- **Single-file compare.** Open two individual files from File → Compare Two Files (Ctrl+O), or pass them on the command line: `CodeCompare.exe file1.txt file2.txt`. The file-compare window has its own navigation toolbar, theme toggle and *Open in Merge View* button.
 - **Merge window.** Right-click a modified file and choose *Open in Merge View* (or press Ctrl+M) to open a dedicated merge window:
   - Side-by-side view with the left file read-only and the right file as the merge target
   - Per-change-block arrows to copy left → right or keep right
@@ -69,13 +73,15 @@ An offline Windows desktop tool that compares two folders or workspaces and show
 | F7 / Shift+F7 (or Alt+Down / Alt+Up) | Next / previous change |
 | F8 / Shift+F8 | Next / previous different file |
 | Ctrl+M | Open selected file in Merge View |
+| Ctrl+O | Compare two individual files |
+| Ctrl+F | Find text in diff or merge view |
 | **In the Merge window** | |
 | Ctrl+S | Save merged file |
 | Ctrl+Shift+S | Save As |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
 | Alt+Left / Alt+Right | Use Left / Use Right for current change |
 
-You can also drag two folders from Explorer onto the window, or start it as `CodeCompare.exe <left folder> <right folder>`.
+You can also drag two folders from Explorer onto the window, or start it as `CodeCompare.exe <left folder> <right folder>` for folders or `CodeCompare.exe <file1> <file2>` for a single-file comparison.
 
 ## Building on Windows
 
@@ -127,10 +133,14 @@ src/core/     Engine in plain C++17 (no Qt): scan, match, compare, decode, diff
   IgnoreRules    .gitignore-style patterns
   Report         unified diff output, summaries
   MergeModel     in-memory merge with undo/redo and save
+  SyntaxRules    regex-based tokenizer for 15+ languages (no Qt)
 src/gui/      Qt 6 Widgets application (uses the engine)
-  MainWindow     folder bar, toolbar, tree, background comparison
+  MainWindow     folder bar, toolbar, tree, background comparison, single-file compare
   FolderTreeModel  tree model with filtering
   DiffView / DiffPane / OverviewBar   side-by-side diff view
+  DiffHighlighter  syntax highlighting for diff and merge panes
+  FindBar          search bar for diff and merge views
+  Theme            system / light / dark palette with persistent setting
   MergeWindow / MergeView / MergePane  merge window and merge-aware panes
 src/cli/      command-line tool
 tests/        unit tests, git cross-check script, GUI screenshot tool
@@ -141,7 +151,7 @@ The engine has no GUI dependency, so the desktop app, the command-line tool and 
 
 ## Testing
 
-- `ctest --test-dir build` runs about 12,000 checks:
+- `ctest --test-dir build` runs over 12,000 checks:
   - patterns, decoding and whitespace options
   - folder comparison, unified diff output and cancellation
   - 4,000 randomized diff cases verified against a brute-force LCS for minimality
@@ -153,10 +163,11 @@ The engine has no GUI dependency, so the desktop app, the command-line tool and 
 - Three-way compare
 - Rename/move detection
 - Explorer right-click integration
-- Installer
 - Long-path (>260 chars) manifest
-- Syntax highlighting
 - Patience/histogram diff option
+- Tab-based multiple comparisons
+- Recent comparisons history
+- Image diff for image files
 
 ## License
 
