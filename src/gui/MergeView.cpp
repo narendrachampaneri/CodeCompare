@@ -363,6 +363,18 @@ void MergeView::applyRightCurrent() {
     refresh();
 }
 
+void MergeView::undo() {
+    if (!model_ || !model_->canUndo()) return;
+    model_->undo();
+    refresh();
+}
+
+void MergeView::redo() {
+    if (!model_ || !model_->canRedo()) return;
+    model_->redo();
+    refresh();
+}
+
 void MergeView::goToChange(int index, bool center) {
     if (!model_ || index < 0 || index >= changeCount()) return;
     current_ = index;

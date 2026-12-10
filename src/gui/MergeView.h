@@ -35,6 +35,8 @@ public:
 public slots:
     void nextChange();
     void prevChange();
+    void undo();
+    void redo();
 
 signals:
     void dirtyChanged(bool dirty);
