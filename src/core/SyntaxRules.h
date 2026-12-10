@@ -13,6 +13,7 @@ enum class TokenType { Plain, Keyword, Type, String, Comment, Number, Preprocess
 struct TokenRule {
     std::string pattern;
     TokenType type;
+    bool caseInsensitive = false;
 };
 
 struct CompiledRule {

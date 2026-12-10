@@ -29,6 +29,10 @@ FolderCompareResult compareFolders(const fs::path& left, const fs::path& right,
                                    const std::atomic<bool>* cancel = nullptr,
                                    const ProgressFn& progress = {});
 
+// Post-process a compare result to detect renames/moves.
+// Pairs OnlyInLeft entries with OnlyInRight entries of the same size and content.
+void detectRenames(FolderCompareResult& result, const std::atomic<bool>* cancel = nullptr);
+
 // Convert a path to a UTF-8 std::string with '/' separators.
 std::string toUtf8(const fs::path& p);
 

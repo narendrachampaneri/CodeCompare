@@ -101,8 +101,12 @@ MergeView::MergeView(QWidget* parent) : QWidget(parent) {
     panes->addWidget(right_, 1);
 
     findBar_ = new FindBar(this);
-    connect(findBar_, &FindBar::findRequested, this, &MergeView::performSearch);
-    connect(findBar_, &FindBar::closed, this, &MergeView::clearSearchHighlights);
+    connect(findBar_, &FindBar::findRequested, this, [this](const QString& text, bool fwd, bool cs) {
+        performSearch(text, fwd, cs, left_, right_, search_, findBar_);
+    });
+    connect(findBar_, &FindBar::closed, this, [this]() {
+        clearSearchHighlights(left_, right_, search_, findBar_);
+    });
 
     auto* findShortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_F), this);
     connect(findShortcut, &QShortcut::activated, findBar_, &FindBar::activate);
@@ -464,83 +468,3 @@ void MergeView::emitStatus() {
     emit statusChanged(s);
 }
 
-void MergeView::clearSearchHighlights() {
-    left_->setExtraSelections({});
-    right_->setExtraSelections({});
-    search_ = {};
-    findBar_->setMatchCount(0, 0);
-}
-
-void MergeView::performSearch(const QString& text, bool forward, bool caseSensitive) {
-    if (text.isEmpty()) {
-        clearSearchHighlights();
-        return;
-    }
-
-    const QTextDocument::FindFlags flags = caseSensitive ? QTextDocument::FindCaseSensitively
-                                                        : QTextDocument::FindFlags();
-    const QColor highlightBg(0xFF, 0xE0, 0x82);
-    const QColor currentBg(0xFF, 0xA5, 0x00);
-
-    struct Match {
-        bool isRight;
-        int position;
-    };
-    QList<Match> allMatches;
-    QList<QTextEdit::ExtraSelection> leftSels, rightSels;
-
-    auto collectMatches = [&](MergePane* pane, bool isRight, QList<QTextEdit::ExtraSelection>& sels) {
-        QTextDocument* doc = pane->document();
-        QTextCursor cursor(doc);
-        while (true) {
-            cursor = doc->find(text, cursor, flags);
-            if (cursor.isNull()) break;
-            QTextEdit::ExtraSelection sel;
-            sel.cursor = cursor;
-            sel.format.setBackground(highlightBg);
-            sels.append(sel);
-            allMatches.append({isRight, static_cast<int>(sels.size() - 1)});
-        }
-    };
-
-    collectMatches(left_, false, leftSels);
-    collectMatches(right_, true, rightSels);
-
-    const int total = allMatches.size();
-    if (total == 0) {
-        clearSearchHighlights();
-        findBar_->setMatchCount(0, 0);
-        return;
-    }
-
-    int idx = search_.currentMatch;
-    if (text != search_.lastText) {
-        idx = 0;
-        search_.lastText = text;
-    } else if (forward) {
-        idx = (idx + 1) % total;
-    } else {
-        idx = (idx - 1 + total) % total;
-    }
-
-    search_.currentMatch = idx;
-    search_.totalMatches = total;
-
-    const Match& cur = allMatches[idx];
-    if (cur.isRight)
-        rightSels[cur.position].format.setBackground(currentBg);
-    else
-        leftSels[cur.position].format.setBackground(currentBg);
-
-    search_.leftSelections = leftSels;
-    search_.rightSelections = rightSels;
-    left_->setExtraSelections(leftSels);
-    right_->setExtraSelections(rightSels);
-
-    MergePane* targetPane = cur.isRight ? right_ : left_;
-    const QTextEdit::ExtraSelection& curSel = cur.isRight ? rightSels[cur.position] : leftSels[cur.position];
-    targetPane->setTextCursor(curSel.cursor);
-    targetPane->ensureCursorVisible();
-
-    findBar_->setMatchCount(idx + 1, total);
-}

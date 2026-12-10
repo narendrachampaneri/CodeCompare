@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QMenu>
 #include <QMenuBar>
+#include <QStatusBar>
 #include <QStyle>
 #include <QToolBar>
 
@@ -75,6 +76,10 @@ QMainWindow* createFileCompareWindow(const QString& leftPath, const QString& rig
         prevAct->setEnabled(dv->hasPrevChange());
         nextAct->setEnabled(dv->hasNextChange());
     });
+
+    // Status bar for diff summary
+    win->statusBar()->showMessage(QObject::tr("Ready"));
+    QObject::connect(dv, &DiffView::statusChanged, win->statusBar(), &QStatusBar::showMessage);
 
     dv->showFiles(leftPath, rightPath, name, opts);
     return win;

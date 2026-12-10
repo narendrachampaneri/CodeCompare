@@ -40,6 +40,7 @@ add_library(cc_core STATIC
     src/core/Report.h        src/core/Report.cpp
     src/core/MergeModel.h    src/core/MergeModel.cpp
     src/core/SyntaxRules.h   src/core/SyntaxRules.cpp
+    src/core/ThreeWayDiff.h  src/core/ThreeWayDiff.cpp
 )
 target_include_directories(cc_core PUBLIC src/core)
 # GCC 8 needs stdc++fs for <filesystem>
@@ -78,6 +79,10 @@ if(CC_BUILD_GUI)
         src/gui/DiffHighlighter.h  src/gui/DiffHighlighter.cpp
         src/gui/FileCompareWindow.h src/gui/FileCompareWindow.cpp
         src/gui/FindBar.h          src/gui/FindBar.cpp
+        src/gui/SearchHelper.h
+        src/gui/RecentHistory.h    src/gui/RecentHistory.cpp
+        src/gui/ImageDiffView.h    src/gui/ImageDiffView.cpp
+        src/gui/ThreeWayWindow.h   src/gui/ThreeWayWindow.cpp
         src/gui/OverviewBar.h      src/gui/OverviewBar.cpp
         src/gui/MergePane.h        src/gui/MergePane.cpp
         src/gui/MergeView.h        src/gui/MergeView.cpp

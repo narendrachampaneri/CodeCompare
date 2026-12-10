@@ -6,6 +6,7 @@
 #include "Report.h"
 #include "SyntaxRules.h"
 #include "TextDecode.h"
+#include "ThreeWayDiff.h"
 
 #include <fstream>
 #include <iostream>
@@ -593,6 +594,184 @@ static void testSyntaxRules() {
     }
 }
 
+void testPatienceHistogram() {
+    // Both algorithms should produce a valid edit script (applying to A yields B).
+    auto verify = [](const std::vector<int>& a, const std::vector<int>& b,
+                     const std::vector<EditOp>& ops) {
+        std::vector<int> rebuilt;
+        for (auto& op : ops) {
+            if (op.type == OpType::Equal) rebuilt.push_back(a[static_cast<std::size_t>(op.a)]);
+            else if (op.type == OpType::Insert) rebuilt.push_back(b[static_cast<std::size_t>(op.b)]);
+        }
+        CHECK_EQ(rebuilt.size(), b.size());
+        for (std::size_t i = 0; i < rebuilt.size(); ++i) CHECK_EQ(rebuilt[i], b[i]);
+    };
+
+    // Simple case: shared unique anchors.
+    {
+        std::vector<int> a = {1, 2, 3, 4, 5};
+        std::vector<int> b = {1, 2, 6, 4, 5};
+        for (auto algo : {DiffAlgorithm::Patience, DiffAlgorithm::Histogram}) {
+            auto ops = diffSequences(a, b, algo);
+            verify(a, b, ops);
+        }
+    }
+    // Identical sequences.
+    {
+        std::vector<int> a = {10, 20, 30};
+        for (auto algo : {DiffAlgorithm::Patience, DiffAlgorithm::Histogram}) {
+            auto ops = diffSequences(a, a, algo);
+            verify(a, a, ops);
+            int eqs = 0;
+            for (auto& op : ops) if (op.type == OpType::Equal) ++eqs;
+            CHECK_EQ(eqs, 3);
+        }
+    }
+    // Empty sequences.
+    {
+        std::vector<int> empty;
+        std::vector<int> a = {1, 2};
+        for (auto algo : {DiffAlgorithm::Patience, DiffAlgorithm::Histogram}) {
+            verify(empty, a, diffSequences(empty, a, algo));
+            verify(a, empty, diffSequences(a, empty, algo));
+            verify(empty, empty, diffSequences(empty, empty, algo));
+        }
+    }
+    // All duplicates (patience has no unique anchors, falls back to Myers on the whole gap).
+    {
+        std::vector<int> a = {1, 1, 1, 2, 2};
+        std::vector<int> b = {2, 2, 1, 1, 1};
+        for (auto algo : {DiffAlgorithm::Patience, DiffAlgorithm::Histogram}) {
+            auto ops = diffSequences(a, b, algo);
+            verify(a, b, ops);
+        }
+    }
+    // Larger sequence with unique lines interleaved.
+    {
+        std::vector<int> a = {100, 1, 1, 200, 1, 1, 300};
+        std::vector<int> b = {100, 2, 2, 200, 2, 2, 300};
+        for (auto algo : {DiffAlgorithm::Patience, DiffAlgorithm::Histogram}) {
+            auto ops = diffSequences(a, b, algo);
+            verify(a, b, ops);
+            // 100, 200, 300 should be anchored as Equal.
+            int eqs = 0;
+            for (auto& op : ops) if (op.type == OpType::Equal) ++eqs;
+            CHECK(eqs >= 3);
+        }
+    }
+    // Full file diff with algorithm option.
+    {
+        CompareOptions opts;
+        opts.algorithm = DiffAlgorithm::Patience;
+        FileDiffResult r;
+        r.left.ok = true;
+        r.left.lines = {{"int main() {", Eol::LF}, {"  return 0;", Eol::LF}, {"}", Eol::LF}};
+        r.right.ok = true;
+        r.right.lines = {{"int main() {", Eol::LF}, {"  int x = 1;", Eol::LF}, {"  return x;", Eol::LF}, {"}", Eol::LF}};
+        diffTextFiles(r, opts);
+        CHECK(!r.rows.empty());
+        CHECK(r.hunkStarts.size() >= 1);
+    }
+}
+
+void testThreeWayDiff() {
+    namespace fs = std::filesystem;
+    auto tmp = fs::temp_directory_path() / "cc_3way_test";
+    fs::remove_all(tmp);
+    fs::create_directories(tmp);
+
+    auto writeFile = [&](const std::string& name, const std::string& content) {
+        std::ofstream(tmp / name) << content;
+    };
+
+    // No conflict: left adds a line, right doesn't change.
+    writeFile("base.txt", "line1\nline2\nline3\n");
+    writeFile("left.txt", "line1\nline2\nnew left\nline3\n");
+    writeFile("right.txt", "line1\nline2\nline3\n");
+    {
+        auto r = threeWayDiff(tmp / "base.txt", tmp / "left.txt", tmp / "right.txt", CompareOptions{});
+        CHECK_EQ(r.conflicts, 0);
+        CHECK(!r.rows.empty());
+    }
+
+    // Conflict: both sides change line2 differently.
+    writeFile("left2.txt", "line1\nleft change\nline3\n");
+    writeFile("right2.txt", "line1\nright change\nline3\n");
+    {
+        auto r = threeWayDiff(tmp / "base.txt", tmp / "left2.txt", tmp / "right2.txt", CompareOptions{});
+        CHECK(r.conflicts > 0);
+    }
+
+    // Both changed identically: auto-merged.
+    writeFile("left3.txt", "line1\nsame change\nline3\n");
+    writeFile("right3.txt", "line1\nsame change\nline3\n");
+    {
+        auto r = threeWayDiff(tmp / "base.txt", tmp / "left3.txt", tmp / "right3.txt", CompareOptions{});
+        CHECK_EQ(r.conflicts, 0);
+        CHECK(r.autoMerged > 0);
+    }
+
+    // threeWayMerge produces output.
+    {
+        auto r = threeWayDiff(tmp / "base.txt", tmp / "left2.txt", tmp / "right2.txt", CompareOptions{});
+        std::string merged = threeWayMerge(r);
+        CHECK(merged.find("<<<<<<<") != std::string::npos);
+        CHECK(merged.find(">>>>>>>") != std::string::npos);
+    }
+
+    fs::remove_all(tmp);
+}
+
+void testHtmlReport() {
+    FileDiffResult r;
+    r.left.ok = true;
+    r.left.lines = {{"hello", Eol::LF}, {"world", Eol::LF}};
+    r.right.ok = true;
+    r.right.lines = {{"hello", Eol::LF}, {"WORLD", Eol::LF}};
+    CompareOptions opts;
+    diffTextFiles(r, opts);
+    std::string html = htmlReport(r, "a.txt", "b.txt");
+    CHECK(html.find("<!DOCTYPE html>") != std::string::npos);
+    CHECK(html.find("a.txt") != std::string::npos);
+    CHECK(html.find("b.txt") != std::string::npos);
+    CHECK(html.find("hello") != std::string::npos);
+    CHECK(html.find("CodeCompare") != std::string::npos);
+    // HTML-escape special characters.
+    FileDiffResult r2;
+    r2.left.ok = true;
+    r2.left.lines = {{"<script>alert(1)</script>", Eol::LF}};
+    r2.right.ok = true;
+    r2.right.lines = {{"<script>alert(1)</script>", Eol::LF}};
+    diffTextFiles(r2, opts);
+    std::string h2 = htmlReport(r2, "x", "y");
+    CHECK(h2.find("<script>") == std::string::npos);
+    CHECK(h2.find("&lt;script&gt;") != std::string::npos);
+}
+
+void testRenameDetection() {
+    namespace fs = std::filesystem;
+    auto tmp = fs::temp_directory_path() / "cc_rename_test";
+    fs::remove_all(tmp);
+    auto left = tmp / "left";
+    auto right = tmp / "right";
+    fs::create_directories(left);
+    fs::create_directories(right);
+    { std::ofstream(left / "old.txt") << "identical content here\n"; }
+    { std::ofstream(right / "new.txt") << "identical content here\n"; }
+    { std::ofstream(left / "unique.txt") << "only left\n"; }
+
+    CompareOptions opts;
+    FolderCompareResult res = compareFolders(left, right, opts);
+    detectRenames(res);
+
+    int renamedCount = 0;
+    for (auto& e : res.entries) {
+        if (e.renamedTo >= 0 || e.renamedFrom >= 0) ++renamedCount;
+    }
+    CHECK_EQ(renamedCount, 2);
+    fs::remove_all(tmp);
+}
+
 int main() {
     testGlob();
     testDecode();
@@ -608,6 +787,10 @@ int main() {
     testMergeSaveClearsDirty();
     testMergeUndoRestoresResolved();
     testSyntaxRules();
+    testPatienceHistogram();
+    testHtmlReport();
+    testRenameDetection();
+    testThreeWayDiff();
     if (g_failed) {
         std::cerr << g_failed << " of " << g_checks << " checks FAILED\n";
         return 1;

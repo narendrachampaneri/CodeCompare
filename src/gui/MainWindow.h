@@ -10,6 +10,7 @@
 
 class DiffView;
 class FolderTreeModel;
+class ImageDiffView;
 class QAction;
 class QActionGroup;
 class QComboBox;
@@ -17,6 +18,7 @@ class QLabel;
 class QLineEdit;
 class QProgressBar;
 class QSplitter;
+class QTabWidget;
 class QTimer;
 class QTreeView;
 
@@ -79,6 +81,7 @@ private:
     QTreeView* tree_ = nullptr;
     FolderTreeModel* model_ = nullptr;
     DiffView* diffView_ = nullptr;
+    QTabWidget* tabWidget_ = nullptr;
     QSplitter* splitter_ = nullptr;
     QLabel* summaryLabel_ = nullptr;
     QLabel* fileStatusLabel_ = nullptr;
@@ -96,8 +99,11 @@ private:
     QAction* ignoreEolAct_ = nullptr;
     QAction* mergeFileAct_ = nullptr;
     QAction* compareFilesAct_ = nullptr;
+    QAction* exportHtmlAct_ = nullptr;
+    QAction* detectRenamesAct_ = nullptr;
     QActionGroup* wsGroup_ = nullptr;
     QActionGroup* themeGroup_ = nullptr;
+    QActionGroup* algoGroup_ = nullptr;
 
     // state
     QString excludes_;

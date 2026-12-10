@@ -3,10 +3,13 @@
 #include "DiffView.h"
 #include "FileCompareWindow.h"
 #include "FolderCompare.h"
+#include "ImageDiffView.h"
 #include "MergeWindow.h"
+#include "ThreeWayWindow.h"
 #include "FolderTreeModel.h"
 #include "IgnoreRules.h"
 #include "PathUtil.h"
+#include "RecentHistory.h"
 #include "Report.h"
 #include "Theme.h"
 
@@ -38,6 +41,8 @@
 #include <QSettings>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QStyle>
 #include <QTimer>
 #include <QToolBar>
@@ -135,6 +140,45 @@ void MainWindow::buildActions() {
     ignoreEolAct_ = new QAction(tr("Ignore line endings (CRLF / LF)"), this);
     ignoreEolAct_->setCheckable(true);
     connect(ignoreEolAct_, &QAction::toggled, this, &MainWindow::optionsChanged);
+
+    exportHtmlAct_ = new QAction(tr("Export Diff as &HTML..."), this);
+    exportHtmlAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
+    connect(exportHtmlAct_, &QAction::triggered, this, [this] {
+        if (!diffView_ || diffView_->changeCount() == 0) return;
+        QString path = QFileDialog::getSaveFileName(this, tr("Export HTML Report"),
+                                                     QString(), tr("HTML Files (*.html)"));
+        if (path.isEmpty()) return;
+        // Re-diff the current file to get the result for HTML.
+        if (model_ && model_->result()) {
+            const QModelIndex idx = tree_->currentIndex();
+            const int ei = model_->entryIndex(idx);
+            if (ei < 0) return;
+            const auto& e = model_->result()->entries[static_cast<std::size_t>(ei)];
+            const QString rel = qUtf8(e.displayPath);
+            const QString lp = leftRoot_ + QLatin1Char('/') + rel;
+            const QString rp = rightRoot_ + QLatin1Char('/') + rel;
+            auto r = cc::diffFiles(cc::fromUtf8(lp.toStdString()), cc::fromUtf8(rp.toStdString()), currentOptions());
+            std::string html = cc::htmlReport(r, lp.toStdString(), rp.toStdString());
+            QFile f(path);
+            if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+                f.write(QByteArray::fromStdString(html));
+        }
+    });
+
+    detectRenamesAct_ = new QAction(tr("Detect renames/moves"), this);
+    detectRenamesAct_->setCheckable(true);
+    connect(detectRenamesAct_, &QAction::toggled, this, &MainWindow::optionsChanged);
+
+    algoGroup_ = new QActionGroup(this);
+    algoGroup_->setExclusive(true);
+    const QStringList algoNames = {tr("Myers (default)"), tr("Patience"), tr("Histogram")};
+    for (int i = 0; i < algoNames.size(); ++i) {
+        QAction* a = algoGroup_->addAction(algoNames[i]);
+        a->setCheckable(true);
+        a->setData(i);
+        if (i == 0) a->setChecked(true);
+    }
+    connect(algoGroup_, &QActionGroup::triggered, this, &MainWindow::optionsChanged);
 }
 
 void MainWindow::buildUi() {
@@ -146,6 +190,43 @@ void MainWindow::buildUi() {
     compareFilesAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_O));
     compareFilesAct_->setToolTip(tr("Compare two individual files (Ctrl+O)"));
     connect(compareFilesAct_, &QAction::triggered, this, &MainWindow::compareFiles);
+    auto* threeWayAct = fileMenu->addAction(tr("Three-Way &Compare..."));
+    threeWayAct->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
+    connect(threeWayAct, &QAction::triggered, this, [this]() {
+        auto* w = new ThreeWayWindow(this);
+        w->setAttribute(Qt::WA_DeleteOnClose);
+        w->show();
+    });
+    fileMenu->addAction(exportHtmlAct_);
+    fileMenu->addSeparator();
+
+    // Recent comparisons submenu.
+    auto* recentMenu = fileMenu->addMenu(tr("&Recent Comparisons"));
+    connect(recentMenu, &QMenu::aboutToShow, this, [this, recentMenu]() {
+        recentMenu->clear();
+        auto& hist = RecentHistory::instance();
+        for (auto& e : hist.entries()) {
+            QString label = e.leftPath + QStringLiteral("  ↔  ") + e.rightPath;
+            auto* act = recentMenu->addAction(label);
+            QString lp = e.leftPath, rp = e.rightPath;
+            bool folder = e.isFolder;
+            connect(act, &QAction::triggered, this, [this, lp, rp, folder]() {
+                if (folder) {
+                    setFolders(lp, rp);
+                    startCompare();
+                } else {
+                    auto* win = createFileCompareWindow(lp, rp, currentOptions(), this);
+                    win->show();
+                }
+            });
+        }
+        if (hist.entries().isEmpty()) {
+            recentMenu->addAction(tr("(empty)"))->setEnabled(false);
+        } else {
+            recentMenu->addSeparator();
+            recentMenu->addAction(tr("Clear History"), this, [&hist]() { hist.clear(); });
+        }
+    });
 
     auto* viewMenu = menuBar->addMenu(tr("&View"));
     themeGroup_ = new QActionGroup(this);
@@ -277,7 +358,10 @@ void MainWindow::buildUi() {
     optMenu->addSection(tr("Text"));
     optMenu->addAction(ignoreCaseAct_);
     optMenu->addAction(ignoreEolAct_);
+    optMenu->addSection(tr("Diff Algorithm"));
+    optMenu->addActions(algoGroup_->actions());
     optMenu->addSection(tr("Folders"));
+    optMenu->addAction(detectRenamesAct_);
     optMenu->addAction(tr("Exclude patterns..."), this, &MainWindow::editExcludes);
     auto* optBtn = new QToolButton(this);
     optBtn->setText(tr("Options"));
@@ -318,9 +402,21 @@ void MainWindow::buildUi() {
     connect(prevDiffAct_, &QAction::triggered, diffView_, &DiffView::prevChange);
     connect(nextDiffAct_, &QAction::triggered, diffView_, &DiffView::nextChange);
 
+    tabWidget_ = new QTabWidget(this);
+    tabWidget_->setTabsClosable(true);
+    tabWidget_->setMovable(true);
+    tabWidget_->addTab(diffView_, tr("Current Selection"));
+    tabWidget_->tabBar()->setTabButton(0, QTabBar::RightSide, nullptr);
+    connect(tabWidget_, &QTabWidget::tabCloseRequested, this, [this](int idx) {
+        if (idx == 0) return; // don't close the main tab
+        QWidget* w = tabWidget_->widget(idx);
+        tabWidget_->removeTab(idx);
+        w->deleteLater();
+    });
+
     splitter_ = new QSplitter(Qt::Horizontal, this);
     splitter_->addWidget(tree_);
-    splitter_->addWidget(diffView_);
+    splitter_->addWidget(tabWidget_);
     splitter_->setStretchFactor(0, 1);
     splitter_->setStretchFactor(1, 3);
     splitter_->setChildrenCollapsible(false);
@@ -484,6 +580,9 @@ cc::CompareOptions MainWindow::currentOptions() const {
     o.ignoreCase = ignoreCaseAct_->isChecked();
     o.ignoreLineEndings = ignoreEolAct_->isChecked();
     o.excludePatterns = cc::IgnoreRules::parseList(excludes_.toStdString());
+    const int algo = algoGroup_->checkedAction() ? algoGroup_->checkedAction()->data().toInt() : 0;
+    o.algorithm = static_cast<cc::DiffAlgorithm>(algo);
+    o.detectRenames = detectRenamesAct_->isChecked();
     return o;
 }
 
@@ -525,6 +624,7 @@ void MainWindow::startCompare() {
     }
     rememberPath(leftCombo_, left);
     rememberPath(rightCombo_, right);
+    RecentHistory::instance().add(left, right, true);
 
     running_ = true;
     leftRoot_ = left;
@@ -612,6 +712,8 @@ void MainWindow::onCompareFinished(std::shared_ptr<cc::FolderCompareResult> res)
         QMessageBox::warning(this, tr("CodeCompare"), qUtf8(res->fatalError));
         return;
     }
+    if (shownOptions_.detectRenames)
+        cc::detectRenames(*res);
     const cc::CompareSummary& s = res->summary;
     model_->setResult(res);
     applyFilter();
@@ -747,11 +849,28 @@ void MainWindow::onCurrentChanged() {
     }
     const QString lp = e.inLeft ? leftRoot_ + QLatin1Char('/') + rel : QString();
     const QString rp = e.inRight ? rightRoot_ + QLatin1Char('/') + rel : QString();
+
+    // Image files: show comparison in a dedicated tab.
+    if (!lp.isEmpty() && !rp.isEmpty() && ImageDiffView::isImageFile(rel)) {
+        diffView_->showMessage(name, tr("Image file - double-click or use context menu to open image comparison."));
+        return;
+    }
+
     QString note;
     if (e.binary && e.firstDiffOffset >= 0)
         note = tr("First difference at byte offset %1 (0x%2).")
                    .arg(e.firstDiffOffset)
                    .arg(QString::number(e.firstDiffOffset, 16).toUpper());
+
+    // Show rename info if detected.
+    if (e.renamedTo >= 0) {
+        const auto& target = res->entries[static_cast<std::size_t>(e.renamedTo)];
+        note = tr("Renamed/moved to: %1").arg(qUtf8(target.displayPath));
+    } else if (e.renamedFrom >= 0) {
+        const auto& source = res->entries[static_cast<std::size_t>(e.renamedFrom)];
+        note = tr("Renamed/moved from: %1").arg(qUtf8(source.displayPath));
+    }
+
     diffView_->showFiles(lp, rp, name, shownOptions_, note);
 }
 
@@ -771,6 +890,10 @@ void MainWindow::showContextMenu(const QPoint& pos) {
     openL->setEnabled(e.inLeft);
     openR->setEnabled(e.inRight);
     menu.addSeparator();
+    QAction* newTabAct = menu.addAction(tr("Open in New Tab"));
+    newTabAct->setEnabled(e.inLeft && e.inRight && !e.isDir);
+    QAction* imgDiffAct = menu.addAction(tr("Compare Images"));
+    imgDiffAct->setEnabled(e.inLeft && e.inRight && !e.isDir && ImageDiffView::isImageFile(rel));
     QAction* mergeAct = menu.addAction(tr("Open in Merge View"));
     mergeAct->setEnabled(e.inLeft && e.inRight && !e.isDir &&
                          e.status == cc::EntryStatus::Modified);
@@ -788,7 +911,19 @@ void MainWindow::showContextMenu(const QPoint& pos) {
 
     QAction* chosen = menu.exec(tree_->viewport()->mapToGlobal(pos));
     if (!chosen) return;
-    if (chosen == mergeAct) {
+    if (chosen == newTabAct) {
+        auto* dv = new DiffView;
+        dv->showFiles(lp, rp, QDir::toNativeSeparators(rel), shownOptions_);
+        int ti = tabWidget_->addTab(dv, QFileInfo(rel).fileName());
+        tabWidget_->setCurrentIndex(ti);
+    }
+    else if (chosen == imgDiffAct) {
+        auto* iv = new ImageDiffView;
+        iv->showImages(lp, rp);
+        int ti = tabWidget_->addTab(iv, tr("Image: %1").arg(QFileInfo(rel).fileName()));
+        tabWidget_->setCurrentIndex(ti);
+    }
+    else if (chosen == mergeAct) {
         auto* mw = new MergeWindow(lp, rp, currentOptions(), this);
         mw->show();
     }

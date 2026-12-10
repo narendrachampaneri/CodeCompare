@@ -440,4 +440,51 @@ FolderCompareResult compareFolders(const fs::path& left, const fs::path& right,
     return res;
 }
 
+void detectRenames(FolderCompareResult& result, const std::atomic<bool>* cancel) {
+    // Group single-side entries by size for quick matching.
+    struct Candidate { std::size_t idx; std::uint64_t size; };
+    std::vector<Candidate> lefts, rights;
+    for (std::size_t i = 0; i < result.entries.size(); ++i) {
+        auto& e = result.entries[i];
+        if (e.isDir || e.binary) continue;
+        if (e.status == EntryStatus::OnlyInLeft && e.sizeLeft > 0)
+            lefts.push_back({i, e.sizeLeft});
+        else if (e.status == EntryStatus::OnlyInRight && e.sizeRight > 0)
+            rights.push_back({i, e.sizeRight});
+    }
+
+    // Build size -> right-candidates map.
+    std::unordered_map<std::uint64_t, std::vector<std::size_t>> sizeToRight;
+    for (auto& r : rights) sizeToRight[r.size].push_back(r.idx);
+
+    // For each left entry, find a right entry with the same size and content.
+    for (auto& l : lefts) {
+        if (cancel && cancel->load(std::memory_order_relaxed)) break;
+        auto it = sizeToRight.find(l.size);
+        if (it == sizeToRight.end()) continue;
+
+        auto leftPath = result.leftRoot / result.entries[l.idx].relPath;
+        std::ifstream lf(leftPath, std::ios::binary);
+        if (!lf) continue;
+        std::string leftContent((std::istreambuf_iterator<char>(lf)),
+                                 std::istreambuf_iterator<char>());
+
+        auto& candidates = it->second;
+        for (auto cit = candidates.begin(); cit != candidates.end(); ++cit) {
+            auto& re = result.entries[*cit];
+            auto rightPath = result.rightRoot / re.relPath;
+            std::ifstream rf(rightPath, std::ios::binary);
+            if (!rf) continue;
+            std::string rightContent((std::istreambuf_iterator<char>(rf)),
+                                      std::istreambuf_iterator<char>());
+            if (leftContent == rightContent) {
+                result.entries[l.idx].renamedTo = static_cast<int>(*cit);
+                re.renamedFrom = static_cast<int>(l.idx);
+                candidates.erase(cit);
+                break;
+            }
+        }
+    }
+}
+
 } // namespace cc

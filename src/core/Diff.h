@@ -34,6 +34,12 @@ struct DiffLimits {
 std::vector<EditOp> diffSequences(const std::vector<int>& a, const std::vector<int>& b,
                                   const DiffLimits& limits = {}, bool* approximate = nullptr);
 
+// Algorithm-aware variant: Patience anchors on unique common elements, Histogram
+// on low-occurrence elements, then fills gaps with Myers.
+std::vector<EditOp> diffSequences(const std::vector<int>& a, const std::vector<int>& b,
+                                  DiffAlgorithm algo, const DiffLimits& limits = {},
+                                  bool* approximate = nullptr);
+
 // Slide pure insert/delete blocks to readable positions. blankA/blankB flag lines
 // that are empty or whitespace-only.
 void slideBlocks(std::vector<EditOp>& ops, const std::vector<int>& a, const std::vector<int>& b,

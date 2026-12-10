@@ -1,10 +1,10 @@
 // CodeCompare - side-by-side, line-by-line file comparison view.
 #pragma once
 
+#include "SearchHelper.h"
 #include "Types.h"
 
 #include <QFutureWatcher>
-#include <QTextEdit>
 #include <QWidget>
 #include <atomic>
 #include <memory>
@@ -68,13 +68,5 @@ private:
     cc::CompareOptions options_;
     int current_ = -1;
 
-    void performSearch(const QString& text, bool forward, bool caseSensitive);
-    void clearSearchHighlights();
-    struct SearchState {
-        QList<QTextEdit::ExtraSelection> leftSelections;
-        QList<QTextEdit::ExtraSelection> rightSelections;
-        QString lastText;
-        int currentMatch = -1;
-        int totalMatches = 0;
-    } search_;
+    SearchState search_;
 };

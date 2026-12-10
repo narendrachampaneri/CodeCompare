@@ -137,8 +137,8 @@ SyntaxRules sqlRules() {
     r.rules.push_back({"/\\*.*?\\*/", TokenType::Comment});
     r.rules.push_back({"'(?:[^'\\\\]|\\\\.)*'", TokenType::String});
     r.rules.push_back({"\"(?:[^\"\\\\]|\\\\.)*\"", TokenType::String});
-    r.rules.push_back({"\\b(?:SELECT|FROM|WHERE|INSERT|INTO|UPDATE|SET|DELETE|CREATE|DROP|ALTER|TABLE|INDEX|VIEW|JOIN|INNER|LEFT|RIGHT|OUTER|FULL|CROSS|ON|AND|OR|NOT|IN|IS|NULL|BETWEEN|LIKE|EXISTS|HAVING|GROUP|BY|ORDER|ASC|DESC|LIMIT|OFFSET|UNION|ALL|DISTINCT|AS|CASE|WHEN|THEN|ELSE|END|BEGIN|COMMIT|ROLLBACK|TRANSACTION|GRANT|REVOKE|PRIMARY|KEY|FOREIGN|REFERENCES|CONSTRAINT|DEFAULT|CHECK|UNIQUE|VALUES|INTO|select|from|where|insert|into|update|set|delete|create|drop|alter|table|index|view|join|inner|left|right|outer|full|cross|on|and|or|not|in|is|null|between|like|exists|having|group|by|order|asc|desc|limit|offset|union|all|distinct|as|case|when|then|else|end|begin|commit|rollback|transaction|primary|key|foreign|references|constraint|default|check|unique|values)\\b", TokenType::Keyword});
-    r.rules.push_back({"\\b(?:INT|INTEGER|SMALLINT|BIGINT|FLOAT|DOUBLE|DECIMAL|NUMERIC|CHAR|VARCHAR|TEXT|BLOB|DATE|TIME|TIMESTAMP|BOOLEAN|SERIAL)\\b", TokenType::Type});
+    r.rules.push_back({"\\b(?:SELECT|FROM|WHERE|INSERT|INTO|UPDATE|SET|DELETE|CREATE|DROP|ALTER|TABLE|INDEX|VIEW|JOIN|INNER|LEFT|RIGHT|OUTER|FULL|CROSS|ON|AND|OR|NOT|IN|IS|NULL|BETWEEN|LIKE|EXISTS|HAVING|GROUP|BY|ORDER|ASC|DESC|LIMIT|OFFSET|UNION|ALL|DISTINCT|AS|CASE|WHEN|THEN|ELSE|END|BEGIN|COMMIT|ROLLBACK|TRANSACTION|GRANT|REVOKE|PRIMARY|KEY|FOREIGN|REFERENCES|CONSTRAINT|DEFAULT|CHECK|UNIQUE|VALUES)\\b", TokenType::Keyword, true});
+    r.rules.push_back({"\\b(?:INT|INTEGER|SMALLINT|BIGINT|FLOAT|DOUBLE|DECIMAL|NUMERIC|CHAR|VARCHAR|TEXT|BLOB|DATE|TIME|TIMESTAMP|BOOLEAN|SERIAL)\\b", TokenType::Type, true});
     r.rules.push_back({"\\b[0-9]+(?:\\.[0-9]*)?\\b", TokenType::Number});
     return r;
 }
@@ -208,8 +208,9 @@ void SyntaxRules::compile() {
     c->reserve(rules.size());
     for (const auto& rule : rules) {
         try {
-            c->push_back({std::regex(rule.pattern, std::regex::ECMAScript | std::regex::optimize),
-                          rule.type});
+            auto flags = std::regex::ECMAScript | std::regex::optimize;
+            if (rule.caseInsensitive) flags |= std::regex::icase;
+            c->push_back({std::regex(rule.pattern, flags), rule.type});
         } catch (const std::regex_error&) {
             // Skip invalid patterns
         }
@@ -260,7 +261,9 @@ std::vector<TokenSpan> tokenize(const SyntaxRules& rules, const std::string& lin
     } else {
         for (const auto& rule : rules.rules) {
             try {
-                std::regex re(rule.pattern, std::regex::ECMAScript | std::regex::optimize);
+                auto flags = std::regex::ECMAScript | std::regex::optimize;
+                if (rule.caseInsensitive) flags |= std::regex::icase;
+                std::regex re(rule.pattern, flags);
                 auto it = std::sregex_iterator(line.begin(), line.end(), re);
                 auto endIt = std::sregex_iterator();
                 for (; it != endIt; ++it) {

@@ -1,9 +1,9 @@
 #pragma once
 
+#include "SearchHelper.h"
 #include "Types.h"
 #include "MergeModel.h"
 
-#include <QTextEdit>
 #include <QWidget>
 #include <memory>
 
@@ -71,13 +71,5 @@ private:
     int current_ = -1;
     bool wasDirty_ = false;
 
-    void performSearch(const QString& text, bool forward, bool caseSensitive);
-    void clearSearchHighlights();
-    struct SearchState {
-        QList<QTextEdit::ExtraSelection> leftSelections;
-        QList<QTextEdit::ExtraSelection> rightSelections;
-        QString lastText;
-        int currentMatch = -1;
-        int totalMatches = 0;
-    } search_;
+    SearchState search_;
 };

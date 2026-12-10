@@ -19,7 +19,14 @@ enum class WhitespaceMode {
     IgnoreAll       // ignore all whitespace (git -w)
 };
 
+enum class DiffAlgorithm {
+    Myers,      // classic O(ND) minimal edit distance (default)
+    Patience,   // patience diff: anchor on unique common lines, Myers on gaps
+    Histogram   // histogram diff: like patience but includes low-occurrence lines
+};
+
 struct CompareOptions {
+    DiffAlgorithm algorithm = DiffAlgorithm::Myers;
     WhitespaceMode whitespace = WhitespaceMode::Compare;
     bool ignoreCase = false;
     bool ignoreLineEndings = false;  // CRLF vs LF vs CR treated as equal
@@ -37,6 +44,8 @@ struct CompareOptions {
 #else
     bool caseInsensitivePaths = false;
 #endif
+
+    bool detectRenames = false;    // match OnlyInLeft with OnlyInRight by content
 
     bool anyContentNormalization() const {
         return whitespace != WhitespaceMode::Compare || ignoreCase || ignoreLineEndings;
@@ -81,6 +90,10 @@ struct Entry {
     bool binary = false;          // at least one side detected as binary
     std::int64_t firstDiffOffset = -1; // for byte-different files, first differing byte
     std::string error;
+
+    // Rename/move detection: index of the matched entry in the result, or -1.
+    int renamedFrom = -1;         // this entry is a rename target, source is at this index
+    int renamedTo = -1;           // this entry was renamed, destination is at this index
 };
 
 struct CompareSummary {

@@ -332,6 +332,141 @@ std::vector<EditOp> diffSequences(const std::vector<int>& a, const std::vector<i
     return ops;
 }
 
+namespace {
+
+// LIS (longest increasing subsequence) of match indices, used by patience diff.
+std::vector<std::size_t> lis(const std::vector<int>& seq) {
+    if (seq.empty()) return {};
+    std::vector<int> tails;
+    std::vector<std::size_t> pred(seq.size()), idx;
+    tails.reserve(seq.size());
+    idx.reserve(seq.size());
+    for (std::size_t i = 0; i < seq.size(); ++i) {
+        auto it = std::lower_bound(tails.begin(), tails.end(), seq[i]);
+        auto pos = static_cast<std::size_t>(it - tails.begin());
+        if (it == tails.end()) { tails.push_back(seq[i]); idx.push_back(i); }
+        else { *it = seq[i]; idx[pos] = i; }
+        pred[i] = pos > 0 ? idx[pos - 1] : static_cast<std::size_t>(-1);
+    }
+    std::vector<std::size_t> result(tails.size());
+    std::size_t k = idx[tails.size() - 1];
+    for (auto it = result.rbegin(); it != result.rend(); ++it) {
+        *it = k;
+        k = pred[k];
+    }
+    return result;
+}
+
+} // anonymous namespace
+
+std::vector<EditOp> diffSequences(const std::vector<int>& a, const std::vector<int>& b,
+                                  DiffAlgorithm algo, const DiffLimits& limits,
+                                  bool* approximate) {
+    if (algo == DiffAlgorithm::Myers)
+        return diffSequences(a, b, limits, approximate);
+
+    const int na = static_cast<int>(a.size());
+    const int nb = static_cast<int>(b.size());
+
+    // Count occurrences of each id in both sequences.
+    std::unordered_map<int, int> countA, countB;
+    for (int v : a) ++countA[v];
+    for (int v : b) ++countB[v];
+
+    // Patience: use only elements unique in both sequences.
+    // Histogram: use elements with count <= threshold (low-occurrence).
+    int threshold = (algo == DiffAlgorithm::Patience) ? 1 : 5;
+
+    // Build a->b anchor matches for qualifying lines.
+    // For each qualifying id, record positions in a and b.
+    std::unordered_map<int, std::vector<int>> posA, posB;
+    for (int i = 0; i < na; ++i) {
+        int id = a[static_cast<std::size_t>(i)];
+        if (countA[id] <= threshold && countB.count(id) && countB[id] <= threshold)
+            posA[id].push_back(i);
+    }
+    for (int j = 0; j < nb; ++j) {
+        int id = b[static_cast<std::size_t>(j)];
+        if (posA.count(id))
+            posB[id].push_back(j);
+    }
+
+    // Build pairs (posInA, posInB) for unique/low-occurrence matches.
+    struct AnchorPair { int ia; int jb; };
+    std::vector<AnchorPair> candidates;
+    for (auto& [id, apos] : posA) {
+        auto it = posB.find(id);
+        if (it == posB.end()) continue;
+        auto& bpos = it->second;
+        if (algo == DiffAlgorithm::Patience) {
+            if (apos.size() == 1 && bpos.size() == 1)
+                candidates.push_back({apos[0], bpos[0]});
+        } else {
+            // Histogram: pair greedily in order.
+            std::size_t lim = std::min(apos.size(), bpos.size());
+            for (std::size_t k = 0; k < lim; ++k)
+                candidates.push_back({apos[k], bpos[k]});
+        }
+    }
+
+    // Sort by position in a.
+    std::sort(candidates.begin(), candidates.end(), [](const AnchorPair& x, const AnchorPair& y) {
+        return x.ia < y.ia;
+    });
+
+    // LIS on the b-positions to get the longest common subsequence of anchors.
+    std::vector<int> bSeq;
+    bSeq.reserve(candidates.size());
+    for (auto& c : candidates) bSeq.push_back(c.jb);
+    auto lisIdx = lis(bSeq);
+
+    // Build sorted anchor list.
+    std::vector<AnchorPair> anchors;
+    anchors.reserve(lisIdx.size());
+    for (auto idx : lisIdx) anchors.push_back(candidates[idx]);
+
+    // Fill gaps between anchors with Myers.
+    std::vector<EditOp> result;
+    result.reserve(static_cast<std::size_t>(na + nb));
+    int ai = 0, bj = 0;
+    bool anyApprox = false;
+
+    auto fillGap = [&](int aEnd, int bEnd) {
+        int gapNA = aEnd - ai;
+        int gapNB = bEnd - bj;
+        if (gapNA == 0 && gapNB == 0) return;
+        if (gapNA == 0) {
+            for (int j = bj; j < bEnd; ++j) result.push_back({OpType::Insert, -1, j});
+        } else if (gapNB == 0) {
+            for (int i = ai; i < aEnd; ++i) result.push_back({OpType::Delete, i, -1});
+        } else {
+            std::vector<int> sa(a.begin() + ai, a.begin() + aEnd);
+            std::vector<int> sb(b.begin() + bj, b.begin() + bEnd);
+            bool gapApprox = false;
+            auto gapOps = diffSequences(sa, sb, limits, &gapApprox);
+            if (gapApprox) anyApprox = true;
+            for (auto& op : gapOps) {
+                if (op.a >= 0) op.a += ai;
+                if (op.b >= 0) op.b += bj;
+                result.push_back(op);
+            }
+        }
+        ai = aEnd;
+        bj = bEnd;
+    };
+
+    for (auto& anchor : anchors) {
+        fillGap(anchor.ia, anchor.jb);
+        result.push_back({OpType::Equal, anchor.ia, anchor.jb});
+        ai = anchor.ia + 1;
+        bj = anchor.jb + 1;
+    }
+    fillGap(na, nb);
+
+    if (approximate) *approximate = anyApprox;
+    return result;
+}
+
 void slideBlocks(std::vector<EditOp>& ops, const std::vector<int>& a, const std::vector<int>& b,
                  const std::vector<char>& blankA, const std::vector<char>& blankB) {
     const int size = static_cast<int>(ops.size());
@@ -445,7 +580,7 @@ void diffTextFiles(FileDiffResult& r, const CompareOptions& opt, const DiffLimit
     intern(r.right, b, blankB);
 
     bool approx = false;
-    std::vector<EditOp> ops = diffSequences(a, b, limits, &approx);
+    std::vector<EditOp> ops = diffSequences(a, b, opt.algorithm, limits, &approx);
     r.approximate = approx;
     if (!approx) slideBlocks(ops, a, b, blankA, blankB);
 

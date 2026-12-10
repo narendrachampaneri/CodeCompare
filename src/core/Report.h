@@ -14,4 +14,8 @@ std::string unifiedDiff(const FileDiffResult& r, const std::string& leftLabel,
 // One-line human readable summary, e.g. "120 files: 3 modified, 1 added, 2 deleted".
 std::string summaryLine(const CompareSummary& s);
 
+// Self-contained HTML report of a file diff, with side-by-side view and intra-line highlights.
+std::string htmlReport(const FileDiffResult& r, const std::string& leftLabel,
+                       const std::string& rightLabel);
+
 } // namespace cc
