@@ -38,6 +38,7 @@ add_library(cc_core STATIC
     src/core/Diff.h          src/core/Diff.cpp
     src/core/FolderCompare.h src/core/FolderCompare.cpp
     src/core/Report.h        src/core/Report.cpp
+    src/core/MergeModel.h    src/core/MergeModel.cpp
 )
 target_include_directories(cc_core PUBLIC src/core)
 # GCC 8 needs stdc++fs for <filesystem>
