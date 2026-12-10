@@ -2,6 +2,7 @@
 
 #include "DiffView.h"
 #include "FolderCompare.h"
+#include "MergeWindow.h"
 #include "FolderTreeModel.h"
 #include "IgnoreRules.h"
 #include "PathUtil.h"
@@ -97,6 +98,23 @@ void MainWindow::buildActions() {
     nextFileAct_->setToolTip(tr("Next different file (F8)"));
     connect(nextFileAct_, &QAction::triggered, this, [this] { gotoFile(true); });
 
+    mergeFileAct_ = new QAction(tr("Open in &Merge View"), this);
+    mergeFileAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_M));
+    mergeFileAct_->setToolTip(tr("Open the selected file in the merge window (Ctrl+M)"));
+    connect(mergeFileAct_, &QAction::triggered, this, [this] {
+        if (!model_ || !model_->result()) return;
+        const QModelIndex idx = tree_->currentIndex();
+        const int ei = model_->entryIndex(idx);
+        if (ei < 0) return;
+        const cc::Entry& e = model_->result()->entries[static_cast<std::size_t>(ei)];
+        if (!e.inLeft || !e.inRight || e.isDir || e.status != cc::EntryStatus::Modified) return;
+        const QString rel = qUtf8(e.displayPath);
+        const QString lp = leftRoot_ + QLatin1Char('/') + rel;
+        const QString rp = rightRoot_ + QLatin1Char('/') + rel;
+        auto* mw = new MergeWindow(lp, rp, currentOptions(), this);
+        mw->show();
+    });
+
     wsGroup_ = new QActionGroup(this);
     const QStringList wsNames = {tr("Compare all whitespace"), tr("Ignore trailing whitespace"),
                                  tr("Ignore changes in amount of whitespace"), tr("Ignore all whitespace")};
@@ -191,6 +209,8 @@ void MainWindow::buildUi() {
     tb->addSeparator();
     tb->addAction(prevFileAct_);
     tb->addAction(nextFileAct_);
+    tb->addSeparator();
+    tb->addAction(mergeFileAct_);
     tb->addSeparator();
 
     tb->addWidget(new QLabel(tr(" Show: "), this));
@@ -717,6 +737,10 @@ void MainWindow::showContextMenu(const QPoint& pos) {
     openL->setEnabled(e.inLeft);
     openR->setEnabled(e.inRight);
     menu.addSeparator();
+    QAction* mergeAct = menu.addAction(tr("Open in Merge View"));
+    mergeAct->setEnabled(e.inLeft && e.inRight && !e.isDir &&
+                         e.status == cc::EntryStatus::Modified);
+    menu.addSeparator();
     QAction* folderL = menu.addAction(tr("Open containing folder (left)"));
     QAction* folderR = menu.addAction(tr("Open containing folder (right)"));
     folderL->setEnabled(e.inLeft);
@@ -730,7 +754,11 @@ void MainWindow::showContextMenu(const QPoint& pos) {
 
     QAction* chosen = menu.exec(tree_->viewport()->mapToGlobal(pos));
     if (!chosen) return;
-    if (chosen == openL) QDesktopServices::openUrl(QUrl::fromLocalFile(lp));
+    if (chosen == mergeAct) {
+        auto* mw = new MergeWindow(lp, rp, currentOptions(), this);
+        mw->show();
+    }
+    else if (chosen == openL) QDesktopServices::openUrl(QUrl::fromLocalFile(lp));
     else if (chosen == openR) QDesktopServices::openUrl(QUrl::fromLocalFile(rp));
     else if (chosen == folderL) QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(lp).absolutePath()));
     else if (chosen == folderR) QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(rp).absolutePath()));
@@ -747,6 +775,17 @@ void MainWindow::updateActions() {
     const bool haveResult = model_ && model_->result() && !running_;
     nextFileAct_->setEnabled(haveResult);
     prevFileAct_->setEnabled(haveResult);
+
+    bool canMerge = false;
+    if (haveResult) {
+        const QModelIndex idx = tree_->currentIndex();
+        const int ei = model_->entryIndex(idx);
+        if (ei >= 0) {
+            const cc::Entry& e = model_->result()->entries[static_cast<std::size_t>(ei)];
+            canMerge = e.inLeft && e.inRight && !e.isDir && e.status == cc::EntryStatus::Modified;
+        }
+    }
+    mergeFileAct_->setEnabled(canMerge);
 }
 
 void MainWindow::showAbout() {

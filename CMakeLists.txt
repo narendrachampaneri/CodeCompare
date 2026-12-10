@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(CodeCompare
-    VERSION 0.1.1
+    VERSION 0.2.0
     DESCRIPTION "Folder and line-by-line code comparison tool"
     LANGUAGES CXX)
 
@@ -38,6 +38,7 @@ add_library(cc_core STATIC
     src/core/Diff.h          src/core/Diff.cpp
     src/core/FolderCompare.h src/core/FolderCompare.cpp
     src/core/Report.h        src/core/Report.cpp
+    src/core/MergeModel.h    src/core/MergeModel.cpp
 )
 target_include_directories(cc_core PUBLIC src/core)
 # GCC 8 needs stdc++fs for <filesystem>
@@ -74,6 +75,9 @@ if(CC_BUILD_GUI)
         src/gui/DiffView.h         src/gui/DiffView.cpp
         src/gui/DiffPane.h         src/gui/DiffPane.cpp
         src/gui/OverviewBar.h      src/gui/OverviewBar.cpp
+        src/gui/MergePane.h        src/gui/MergePane.cpp
+        src/gui/MergeView.h        src/gui/MergeView.cpp
+        src/gui/MergeWindow.h      src/gui/MergeWindow.cpp
         src/gui/Theme.h            src/gui/Theme.cpp
         src/gui/PathUtil.h
         resources/resources.qrc

@@ -17,8 +17,6 @@ An offline Windows desktop tool that compares two folders or workspaces and show
 
 ![CodeCompare screenshot](docs/screenshot.png)
 
-Version 0.1 is view-only: it shows differences but does not copy or merge anything.
-
 ## Features
 
 - **Recursive folder compare.** Every file in both folders is classified as one of:
@@ -53,6 +51,14 @@ Version 0.1 is view-only: it shows differences but does not copy or merge anythi
   - an overview bar showing where all changes are in a file
   - filters such as "Differences only", plus a name search
 - **Command-line tool** `codecompare-cli` for scripts and CI. It prints a list of changes, unified diffs (patch format) or a numstat summary.
+- **Merge window.** Right-click a modified file and choose *Open in Merge View* (or press Ctrl+M) to open a dedicated merge window:
+  - Side-by-side view with the left file read-only and the right file as the merge target
+  - Per-change-block arrows to copy left → right or keep right
+  - *Use Left* / *Use Right* toolbar buttons and Alt+Left / Alt+Right shortcuts
+  - Undo / redo for all merge actions (Ctrl+Z / Ctrl+Shift+Z)
+  - Save the merged result (Ctrl+S) or Save As (Ctrl+Shift+S)
+  - Close guard: prompts to save unsaved changes
+  - Status bar showing remaining unresolved changes
 
 ## Keyboard shortcuts
 
@@ -62,6 +68,12 @@ Version 0.1 is view-only: it shows differences but does not copy or merge anythi
 | Esc | Stop a running comparison |
 | F7 / Shift+F7 (or Alt+Down / Alt+Up) | Next / previous change |
 | F8 / Shift+F8 | Next / previous different file |
+| Ctrl+M | Open selected file in Merge View |
+| **In the Merge window** | |
+| Ctrl+S | Save merged file |
+| Ctrl+Shift+S | Save As |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
+| Alt+Left / Alt+Right | Use Left / Use Right for current change |
 
 You can also drag two folders from Explorer onto the window, or start it as `CodeCompare.exe <left folder> <right folder>`.
 
@@ -114,10 +126,12 @@ src/core/     Engine in plain C++17 (no Qt): scan, match, compare, decode, diff
   Diff           Myers diff, block sliding, line alignment, word highlights
   IgnoreRules    .gitignore-style patterns
   Report         unified diff output, summaries
+  MergeModel     in-memory merge with undo/redo and save
 src/gui/      Qt 6 Widgets application (uses the engine)
   MainWindow     folder bar, toolbar, tree, background comparison
   FolderTreeModel  tree model with filtering
   DiffView / DiffPane / OverviewBar   side-by-side diff view
+  MergeWindow / MergeView / MergePane  merge window and merge-aware panes
 src/cli/      command-line tool
 tests/        unit tests, git cross-check script, GUI screenshot tool
 resources/    icon, Windows version info
@@ -135,7 +149,6 @@ The engine has no GUI dependency, so the desktop app, the command-line tool and 
 
 ## Roadmap
 
-- Copy or merge changes between left and right
 - Export an HTML report
 - Three-way compare
 - Rename/move detection

@@ -2,6 +2,7 @@
 #include "Diff.h"
 #include "FolderCompare.h"
 #include "IgnoreRules.h"
+#include "MergeModel.h"
 #include "Report.h"
 #include "TextDecode.h"
 
@@ -371,6 +372,149 @@ static void testFolderCompare() {
     fs::remove_all(root, ec);
 }
 
+static void testMergeModel() {
+    // Basic merge: left "a\nb\nc\n", right "a\nB\nc\nd\n"
+    // 2 hunks: b->B changed, d inserted
+    FileDiffResult r;
+    r.left = textOf("a\nb\nc\n");
+    r.right = textOf("a\nB\nc\nd\n");
+    diffTextFiles(r, CompareOptions{});
+    CHECK_EQ(r.hunkStarts.size(), std::size_t(2));
+
+    MergeModel m(std::move(r), CompareOptions{});
+    CHECK_EQ(m.unresolvedCount(), 2);
+    CHECK(!m.isDirty());
+
+    // Apply left on hunk 0: B -> b. The hunk vanishes from the diff.
+    m.applyLeft(0);
+    CHECK(m.isDirty());
+    // After applyLeft, the hunk is gone from the diff — only 1 hunk remains (the "d" insertion)
+    CHECK_EQ(m.currentDiff().hunkStarts.size(), std::size_t(1));
+    CHECK_EQ(m.unresolvedCount(), 1);
+    CHECK_EQ(m.currentRight().lines[1].text, std::string("b"));
+
+    // Undo
+    m.undo();
+    CHECK_EQ(m.currentRight().lines[1].text, std::string("B"));
+    CHECK_EQ(m.unresolvedCount(), 2);
+
+    // Redo
+    m.redo();
+    CHECK_EQ(m.currentRight().lines[1].text, std::string("b"));
+    CHECK_EQ(m.currentDiff().hunkStarts.size(), std::size_t(1));
+
+    // Apply left on the remaining hunk 0 (was hunk 1 — delete the inserted "d")
+    m.applyLeft(0);
+    CHECK_EQ(m.unresolvedCount(), 0);
+    CHECK_EQ(m.currentDiff().hunkStarts.size(), std::size_t(0));
+
+    // Boundary: first and last hunk
+    FileDiffResult r2;
+    r2.left = textOf("X\nb\nc\n");
+    r2.right = textOf("a\nb\nY\n");
+    diffTextFiles(r2, CompareOptions{});
+    MergeModel m2(std::move(r2), CompareOptions{});
+    CHECK_EQ(m2.unresolvedCount(), 2);
+    m2.applyLeft(0); // a->X
+    CHECK_EQ(m2.currentRight().lines[0].text, std::string("X"));
+    // After first applyLeft, hunk 1 became hunk 0
+    m2.applyLeft(0); // Y->c
+    CHECK_EQ(m2.currentRight().lines[2].text, std::string("c"));
+
+    // Empty right side: left has content, right is empty
+    FileDiffResult r3;
+    r3.left = textOf("hello\n");
+    r3.right = textOf("");
+    diffTextFiles(r3, CompareOptions{});
+    MergeModel m3(std::move(r3), CompareOptions{});
+    CHECK(m3.unresolvedCount() > 0);
+    m3.applyLeft(0);
+    CHECK_EQ(m3.currentRight().lines.size(), std::size_t(1));
+    CHECK_EQ(m3.currentRight().lines[0].text, std::string("hello"));
+
+    // Apply right (keep right) test
+    FileDiffResult r4;
+    r4.left = textOf("a\nb\nc\n");
+    r4.right = textOf("a\nB\nc\n");
+    diffTextFiles(r4, CompareOptions{});
+    MergeModel m4(std::move(r4), CompareOptions{});
+    CHECK_EQ(m4.unresolvedCount(), 1);
+    m4.applyRight(0);
+    CHECK(m4.isResolved(0));
+    CHECK_EQ(m4.unresolvedCount(), 0);
+    CHECK_EQ(m4.currentRight().lines[1].text, std::string("B"));
+}
+
+static void testMergeSave() {
+    std::mt19937 rng(static_cast<unsigned>(std::random_device{}()));
+    const fs::path root = fs::temp_directory_path() / ("cc_merge_test_" + std::to_string(rng()));
+    fs::create_directories(root);
+    writeFile(root / "left.txt", "a\nb\nc\n");
+    writeFile(root / "right.txt", "a\nB\nc\n");
+
+    FileDiffResult r = diffFiles(root / "left.txt", root / "right.txt", CompareOptions{});
+    MergeModel m(std::move(r), CompareOptions{});
+    m.applyLeft(0);
+
+    fs::path out = root / "merged.txt";
+    CHECK(m.writeRight(out));
+
+    std::string content, err;
+    CHECK(readAllBytes(out, content, err));
+    CHECK_EQ(content, std::string("a\nb\nc\n"));
+
+    std::error_code ec;
+    fs::remove_all(root, ec);
+}
+
+static void testMergeSaveClearsDirty() {
+    std::mt19937 rng(static_cast<unsigned>(std::random_device{}()));
+    const fs::path root = fs::temp_directory_path() / ("cc_dirty_test_" + std::to_string(rng()));
+    fs::create_directories(root);
+    writeFile(root / "left.txt", "a\nb\nc\n");
+    writeFile(root / "right.txt", "a\nB\nc\n");
+
+    FileDiffResult r = diffFiles(root / "left.txt", root / "right.txt", CompareOptions{});
+    MergeModel m(std::move(r), CompareOptions{});
+
+    CHECK(!m.isDirty());
+    m.applyLeft(0);
+    CHECK(m.isDirty());
+
+    fs::path out = root / "merged.txt";
+    CHECK(m.writeRight(out));
+    CHECK(!m.isDirty());
+
+    std::error_code ec;
+    fs::remove_all(root, ec);
+}
+
+static void testMergeUndoRestoresResolved() {
+    FileDiffResult r;
+    r.left.lines = {{"a", Eol::LF}, {"b", Eol::LF}, {"c", Eol::LF}, {"d", Eol::LF}, {"e", Eol::LF}};
+    r.left.ok = true;
+    r.right.lines = {{"a", Eol::LF}, {"B", Eol::LF}, {"c", Eol::LF}, {"D", Eol::LF}, {"e", Eol::LF}};
+    r.right.ok = true;
+    diffTextFiles(r, CompareOptions{});
+    CHECK_EQ(static_cast<int>(r.hunkStarts.size()), 2);
+
+    MergeModel m(std::move(r), CompareOptions{});
+    // Mark hunk 0 as "keep right" (resolved)
+    m.applyRight(0);
+    CHECK(m.isResolved(0));
+    CHECK(!m.isResolved(1));
+
+    // Undo should restore to unresolved state
+    m.undo();
+    CHECK(!m.isResolved(0));
+    CHECK(!m.isResolved(1));
+
+    // Redo should restore resolved state
+    m.redo();
+    CHECK(m.isResolved(0));
+    CHECK(!m.isResolved(1));
+}
+
 int main() {
     testGlob();
     testDecode();
@@ -381,6 +525,10 @@ int main() {
     testIntraLine();
     testUnified();
     testFolderCompare();
+    testMergeModel();
+    testMergeSave();
+    testMergeSaveClearsDirty();
+    testMergeUndoRestoresResolved();
     if (g_failed) {
         std::cerr << g_failed << " of " << g_checks << " checks FAILED\n";
         return 1;

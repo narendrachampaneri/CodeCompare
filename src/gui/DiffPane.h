@@ -29,15 +29,15 @@ protected:
     void paintEvent(QPaintEvent* e) override;
     void resizeEvent(QResizeEvent* e) override;
     void wheelEvent(QWheelEvent* e) override;
-
-private:
-    friend class GutterArea;
-    void paintGutter(QPaintEvent* e);
-    void updateGutterWidth();
-    void updateGutter(const QRect& rect, int dy);
+    virtual void paintGutter(QPaintEvent* e);
 
     QWidget* gutter_;
     int maxLineNumber_ = 1;
     int currentFirst_ = -1;
     int currentLast_ = -1;
+
+private:
+    friend class GutterArea;
+    void updateGutterWidth();
+    void updateGutter(const QRect& rect, int dy);
 };
