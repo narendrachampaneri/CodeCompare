@@ -94,7 +94,9 @@ private:
     QAction* ignoreCaseAct_ = nullptr;
     QAction* ignoreEolAct_ = nullptr;
     QAction* mergeFileAct_ = nullptr;
+    QAction* compareFilesAct_ = nullptr;
     QActionGroup* wsGroup_ = nullptr;
+    QActionGroup* themeGroup_ = nullptr;
 
     // state
     QString excludes_;

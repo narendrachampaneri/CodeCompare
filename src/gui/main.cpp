@@ -18,7 +18,8 @@ int main(int argc, char* argv[]) {
     QApplication::setOrganizationName(QStringLiteral("CodeCompare"));
     QApplication::setApplicationVersion(QStringLiteral(CC_VERSION));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
-    Theme::refresh();
+    Theme::loadSettings();
+    Theme::setMode(Theme::mode());
 
     MainWindow w;
     const QStringList args = QApplication::arguments();

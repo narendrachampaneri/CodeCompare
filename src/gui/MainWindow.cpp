@@ -29,6 +29,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProgressBar>
@@ -136,6 +137,25 @@ void MainWindow::buildActions() {
 }
 
 void MainWindow::buildUi() {
+    // ---- menu bar ----
+    auto* menuBar = this->menuBar();
+
+    auto* viewMenu = menuBar->addMenu(tr("&View"));
+    themeGroup_ = new QActionGroup(this);
+    themeGroup_->setExclusive(true);
+    const QStringList themeNames = {tr("System theme"), tr("Light"), tr("Dark")};
+    for (int i = 0; i < themeNames.size(); ++i) {
+        QAction* a = themeGroup_->addAction(themeNames[i]);
+        a->setCheckable(true);
+        a->setData(i);
+        if (i == static_cast<int>(Theme::mode())) a->setChecked(true);
+    }
+    viewMenu->addActions(themeGroup_->actions());
+    connect(themeGroup_, &QActionGroup::triggered, this, [this](QAction* a) {
+        Theme::setMode(static_cast<ThemeMode>(a->data().toInt()));
+        Theme::saveSettings();
+    });
+
     // ---- folder selection bar ----
     auto* top = new QWidget(this);
     auto* grid = new QGridLayout(top);

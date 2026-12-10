@@ -43,6 +43,9 @@ signals:
     void statusChanged(const QString& text);
     void navigationChanged();
 
+protected:
+    void changeEvent(QEvent* e) override;
+
 private:
     void onHunkAction(int hunkIndex, bool useLeft);
     void refresh();

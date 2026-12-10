@@ -8,6 +8,7 @@
 #include "SyntaxRules.h"
 #include "Theme.h"
 
+#include <QEvent>
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -116,6 +117,14 @@ DiffView::DiffView(QWidget* parent) : QWidget(parent) {
 
 DiffView::~DiffView() {
     if (cancel_) cancel_->store(true);
+}
+
+void DiffView::changeEvent(QEvent* e) {
+    QWidget::changeEvent(e);
+    if (e->type() == QEvent::PaletteChange && result_) {
+        Theme::refresh();
+        render(result_);
+    }
 }
 
 void DiffView::clear() {

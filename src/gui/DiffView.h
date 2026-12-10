@@ -39,6 +39,9 @@ signals:
     void statusChanged(const QString& text);
     void navigationChanged();
 
+protected:
+    void changeEvent(QEvent* e) override;
+
 private:
     void render(std::shared_ptr<const cc::FileDiffResult> r);
     void goToChange(int index, bool center);

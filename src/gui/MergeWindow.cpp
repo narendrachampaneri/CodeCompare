@@ -2,10 +2,15 @@
 #include "MergeModel.h"
 #include "MergeView.h"
 
+#include "Theme.h"
+
 #include <QAction>
+#include <QActionGroup>
 #include <QCloseEvent>
 #include <QFileDialog>
 #include <QKeySequence>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QStatusBar>
 #include <QToolBar>
@@ -19,6 +24,23 @@ MergeWindow::MergeWindow(const QString& leftPath, const QString& rightPath,
 
     view_ = new MergeView(this);
     setCentralWidget(view_);
+
+    // View menu with theme toggle
+    auto* viewMenu = menuBar()->addMenu(tr("&View"));
+    auto* tg = new QActionGroup(this);
+    tg->setExclusive(true);
+    const QStringList themeNames = {tr("System theme"), tr("Light"), tr("Dark")};
+    for (int i = 0; i < themeNames.size(); ++i) {
+        QAction* a = tg->addAction(themeNames[i]);
+        a->setCheckable(true);
+        a->setData(i);
+        if (i == static_cast<int>(Theme::mode())) a->setChecked(true);
+    }
+    viewMenu->addActions(tg->actions());
+    connect(tg, &QActionGroup::triggered, this, [](QAction* a) {
+        Theme::setMode(static_cast<ThemeMode>(a->data().toInt()));
+        Theme::saveSettings();
+    });
 
     setupToolbar();
 

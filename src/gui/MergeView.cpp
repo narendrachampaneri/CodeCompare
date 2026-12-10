@@ -9,6 +9,7 @@
 #include "Theme.h"
 
 #include <QDir>
+#include <QEvent>
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -124,6 +125,14 @@ MergeView::MergeView(QWidget* parent) : QWidget(parent) {
 }
 
 MergeView::~MergeView() = default;
+
+void MergeView::changeEvent(QEvent* e) {
+    QWidget::changeEvent(e);
+    if (e->type() == QEvent::PaletteChange && model_) {
+        Theme::refresh();
+        render();
+    }
+}
 
 void MergeView::clear() {
     model_.reset();
