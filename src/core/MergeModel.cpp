@@ -122,21 +122,23 @@ void MergeModel::applyLeftLine(int rowIndex) {
 void MergeModel::undo() {
     if (undoStack_.empty()) return;
     redoStack_.push_back({right_.lines, resolved_});
+    auto savedResolved = std::move(undoStack_.back().resolved);
     right_.lines = std::move(undoStack_.back().lines);
-    resolved_ = std::move(undoStack_.back().resolved);
     undoStack_.pop_back();
     dirty_ = !undoStack_.empty();
     rediff();
+    resolved_ = std::move(savedResolved);
 }
 
 void MergeModel::redo() {
     if (redoStack_.empty()) return;
     undoStack_.push_back({right_.lines, resolved_});
+    auto savedResolved = std::move(redoStack_.back().resolved);
     right_.lines = std::move(redoStack_.back().lines);
-    resolved_ = std::move(redoStack_.back().resolved);
     redoStack_.pop_back();
     dirty_ = true;
     rediff();
+    resolved_ = std::move(savedResolved);
 }
 
 bool MergeModel::canUndo() const { return !undoStack_.empty(); }
@@ -155,7 +157,7 @@ bool MergeModel::isResolved(int hunkIndex) const {
     return resolved_[static_cast<std::size_t>(hunkIndex)];
 }
 
-bool MergeModel::writeRight(const fs::path& path) const {
+bool MergeModel::writeRight(const fs::path& path) {
     std::ofstream out(path, std::ios::binary);
     if (!out) return false;
     for (const TextLine& line : right_.lines) {
@@ -167,7 +169,11 @@ bool MergeModel::writeRight(const fs::path& path) const {
         case Eol::None: break;
         }
     }
-    return out.good();
+    if (out.good()) {
+        dirty_ = false;
+        return true;
+    }
+    return false;
 }
 
 } // namespace cc

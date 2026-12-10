@@ -467,6 +467,54 @@ static void testMergeSave() {
     fs::remove_all(root, ec);
 }
 
+static void testMergeSaveClearsDirty() {
+    std::mt19937 rng(static_cast<unsigned>(std::random_device{}()));
+    const fs::path root = fs::temp_directory_path() / ("cc_dirty_test_" + std::to_string(rng()));
+    fs::create_directories(root);
+    writeFile(root / "left.txt", "a\nb\nc\n");
+    writeFile(root / "right.txt", "a\nB\nc\n");
+
+    FileDiffResult r = diffFiles(root / "left.txt", root / "right.txt", CompareOptions{});
+    MergeModel m(std::move(r), CompareOptions{});
+
+    CHECK(!m.isDirty());
+    m.applyLeft(0);
+    CHECK(m.isDirty());
+
+    fs::path out = root / "merged.txt";
+    CHECK(m.writeRight(out));
+    CHECK(!m.isDirty());
+
+    std::error_code ec;
+    fs::remove_all(root, ec);
+}
+
+static void testMergeUndoRestoresResolved() {
+    FileDiffResult r;
+    r.left.lines = {{"a", Eol::LF}, {"b", Eol::LF}, {"c", Eol::LF}, {"d", Eol::LF}, {"e", Eol::LF}};
+    r.left.ok = true;
+    r.right.lines = {{"a", Eol::LF}, {"B", Eol::LF}, {"c", Eol::LF}, {"D", Eol::LF}, {"e", Eol::LF}};
+    r.right.ok = true;
+    diffTextFiles(r, CompareOptions{});
+    CHECK_EQ(static_cast<int>(r.hunkStarts.size()), 2);
+
+    MergeModel m(std::move(r), CompareOptions{});
+    // Mark hunk 0 as "keep right" (resolved)
+    m.applyRight(0);
+    CHECK(m.isResolved(0));
+    CHECK(!m.isResolved(1));
+
+    // Undo should restore to unresolved state
+    m.undo();
+    CHECK(!m.isResolved(0));
+    CHECK(!m.isResolved(1));
+
+    // Redo should restore resolved state
+    m.redo();
+    CHECK(m.isResolved(0));
+    CHECK(!m.isResolved(1));
+}
+
 int main() {
     testGlob();
     testDecode();
@@ -479,6 +527,8 @@ int main() {
     testFolderCompare();
     testMergeModel();
     testMergeSave();
+    testMergeSaveClearsDirty();
+    testMergeUndoRestoresResolved();
     if (g_failed) {
         std::cerr << g_failed << " of " << g_checks << " checks FAILED\n";
         return 1;

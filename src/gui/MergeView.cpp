@@ -328,12 +328,22 @@ void MergeView::render() {
 
 bool MergeView::save() {
     if (!model_ || rightPath_.isEmpty()) return false;
-    return model_->writeRight(toFsPath(rightPath_));
+    if (model_->writeRight(toFsPath(rightPath_))) {
+        wasDirty_ = false;
+        emit dirtyChanged(false);
+        return true;
+    }
+    return false;
 }
 
 bool MergeView::saveAs(const QString& path) {
     if (!model_ || path.isEmpty()) return false;
-    return model_->writeRight(toFsPath(path));
+    if (model_->writeRight(toFsPath(path))) {
+        wasDirty_ = false;
+        emit dirtyChanged(false);
+        return true;
+    }
+    return false;
 }
 
 int MergeView::changeCount() const {

@@ -27,7 +27,7 @@ public:
     bool isResolved(int hunkIndex) const;
     bool isDirty() const { return dirty_; }
 
-    bool writeRight(const fs::path& path) const;
+    bool writeRight(const fs::path& path);
 
 private:
     void rediff();
