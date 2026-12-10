@@ -93,6 +93,7 @@ private:
     QAction* prevFileAct_ = nullptr;
     QAction* ignoreCaseAct_ = nullptr;
     QAction* ignoreEolAct_ = nullptr;
+    QAction* mergeFileAct_ = nullptr;
     QActionGroup* wsGroup_ = nullptr;
 
     // state
