@@ -1,12 +1,15 @@
 #include "MergePane.h"
 #include "Theme.h"
 
+#include <QEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
 #include <QTextBlock>
 
-MergePane::MergePane(QWidget* parent) : DiffPane(parent) {}
+MergePane::MergePane(QWidget* parent) : DiffPane(parent) {
+    gutter_->installEventFilter(this);
+}
 
 void MergePane::setMergeMode(bool enabled) {
     mergeMode_ = enabled;
@@ -38,8 +41,8 @@ QRect MergePane::arrowRect(int blockTop, int blockHeight) const {
         return QRect(2, y, sz, sz);
 }
 
-void MergePane::paintEvent(QPaintEvent* e) {
-    DiffPane::paintEvent(e);
+void MergePane::paintGutter(QPaintEvent* e) {
+    DiffPane::paintGutter(e);
 
     if (!mergeMode_) return;
 
@@ -58,15 +61,12 @@ void MergePane::paintEvent(QPaintEvent* e) {
             const QRect ar = arrowRect(static_cast<int>(r.top()), static_cast<int>(r.height()));
             p.setPen(Qt::NoPen);
             p.setBrush(th.currentBlockMarker);
-            // Draw arrow triangle
             QPolygon arrow;
             if (isLeftSide_) {
-                // Right-pointing arrow (copy to right)
                 arrow << QPoint(ar.left(), ar.top())
                        << QPoint(ar.right(), ar.center().y())
                        << QPoint(ar.left(), ar.bottom());
             } else {
-                // Left-pointing arrow (use left)
                 arrow << QPoint(ar.right(), ar.top())
                        << QPoint(ar.left(), ar.center().y())
                        << QPoint(ar.right(), ar.bottom());
@@ -77,11 +77,11 @@ void MergePane::paintEvent(QPaintEvent* e) {
     }
 }
 
-void MergePane::mousePressEvent(QMouseEvent* e) {
-    if (mergeMode_ && e->button() == Qt::LeftButton) {
-        const QPoint pos = e->pos();
-        // Check if click is in the gutter area
-        if (pos.x() < gutter_->width()) {
+bool MergePane::eventFilter(QObject* obj, QEvent* ev) {
+    if (obj == gutter_ && mergeMode_ && ev->type() == QEvent::MouseButtonPress) {
+        auto* me = static_cast<QMouseEvent*>(ev);
+        if (me->button() == Qt::LeftButton) {
+            const QPoint pos = me->pos();
             const QPointF offset = contentOffset();
             QTextBlock block = firstVisibleBlock();
             while (block.isValid()) {
@@ -95,7 +95,7 @@ void MergePane::mousePressEvent(QMouseEvent* e) {
                         const QRect ar = arrowRect(static_cast<int>(r.top()), static_cast<int>(r.height()));
                         if (ar.contains(pos)) {
                             emit hunkAction(hunk, !isLeftSide_);
-                            return;
+                            return true;
                         }
                     }
                     break;
@@ -104,5 +104,5 @@ void MergePane::mousePressEvent(QMouseEvent* e) {
             }
         }
     }
-    DiffPane::mousePressEvent(e);
+    return DiffPane::eventFilter(obj, ev);
 }

@@ -19,8 +19,8 @@ signals:
     void hunkAction(int hunkIndex, bool useLeft);
 
 protected:
-    void paintEvent(QPaintEvent* e) override;
-    void mousePressEvent(QMouseEvent* e) override;
+    void paintGutter(QPaintEvent* e) override;
+    bool eventFilter(QObject* obj, QEvent* ev) override;
 
 private:
     int hunkAtRow(int row) const;
