@@ -75,6 +75,8 @@ if(CC_BUILD_GUI)
         src/gui/DiffView.h         src/gui/DiffView.cpp
         src/gui/DiffPane.h         src/gui/DiffPane.cpp
         src/gui/OverviewBar.h      src/gui/OverviewBar.cpp
+        src/gui/MergePane.h        src/gui/MergePane.cpp
+        src/gui/MergeView.h        src/gui/MergeView.cpp
         src/gui/Theme.h            src/gui/Theme.cpp
         src/gui/PathUtil.h
         resources/resources.qrc
