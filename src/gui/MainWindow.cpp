@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "DiffView.h"
+#include "FileCompareWindow.h"
 #include "FolderCompare.h"
 #include "MergeWindow.h"
 #include "FolderTreeModel.h"
@@ -160,6 +161,13 @@ void MainWindow::buildUi() {
     connect(themeGroup_, &QActionGroup::triggered, this, [this](QAction* a) {
         Theme::setMode(static_cast<ThemeMode>(a->data().toInt()));
         Theme::saveSettings();
+    });
+    connect(qApp, &QApplication::paletteChanged, this, [this]() {
+        int cur = static_cast<int>(Theme::mode());
+        for (QAction* a : themeGroup_->actions()) {
+            if (a->data().toInt() == cur && !a->isChecked())
+                a->setChecked(true);
+        }
     });
 
     // ---- folder selection bar ----
@@ -877,64 +885,7 @@ void MainWindow::compareFiles() {
 
     const QString lp = QFileInfo(leftEdit->text()).absoluteFilePath();
     const QString rp = QFileInfo(rightEdit->text()).absoluteFilePath();
-    const QString name = QFileInfo(lp).fileName();
-
-    // Create a lightweight file compare window
-    auto* win = new QMainWindow(this);
-    win->setAttribute(Qt::WA_DeleteOnClose);
-    win->setWindowTitle(tr("CodeCompare - %1").arg(name));
-    win->resize(1100, 700);
-
-    auto* dv = new DiffView(win);
-    win->setCentralWidget(dv);
-
-    auto* tb = win->addToolBar(tr("Navigation"));
-    tb->setMovable(false);
-    tb->setIconSize(QSize(16, 16));
-
-    QStyle* st = win->style();
-    auto* prevAct = tb->addAction(st->standardIcon(QStyle::SP_ArrowUp), tr("Previous change"));
-    prevAct->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F7));
-    connect(prevAct, &QAction::triggered, dv, &DiffView::prevChange);
-
-    auto* nextAct = tb->addAction(st->standardIcon(QStyle::SP_ArrowDown), tr("Next change"));
-    nextAct->setShortcut(QKeySequence(Qt::Key_F7));
-    connect(nextAct, &QAction::triggered, dv, &DiffView::nextChange);
-
-    tb->addSeparator();
-
-    auto* mergeAct = tb->addAction(tr("Open in Merge View"));
-    mergeAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_M));
-    cc::CompareOptions opts = currentOptions();
-    connect(mergeAct, &QAction::triggered, win, [lp, rp, opts, win] {
-        auto* mw = new MergeWindow(lp, rp, opts, win);
-        mw->show();
-    });
-
-    // View menu for theme in file compare window
-    auto* viewMenu = win->menuBar()->addMenu(tr("&View"));
-    auto* tg = new QActionGroup(win);
-    tg->setExclusive(true);
-    const QStringList themeNames = {tr("System theme"), tr("Light"), tr("Dark")};
-    for (int i = 0; i < themeNames.size(); ++i) {
-        QAction* a = tg->addAction(themeNames[i]);
-        a->setCheckable(true);
-        a->setData(i);
-        if (i == static_cast<int>(Theme::mode())) a->setChecked(true);
-    }
-    viewMenu->addActions(tg->actions());
-    connect(tg, &QActionGroup::triggered, win, [](QAction* a) {
-        Theme::setMode(static_cast<ThemeMode>(a->data().toInt()));
-        Theme::saveSettings();
-    });
-
-    connect(dv, &DiffView::navigationChanged, win, [dv, prevAct, nextAct] {
-        prevAct->setEnabled(dv->hasPrevChange());
-        nextAct->setEnabled(dv->hasNextChange());
-    });
-
-    cc::CompareOptions showOpts = currentOptions();
-    dv->showFiles(lp, rp, name, showOpts);
+    auto* win = createFileCompareWindow(lp, rp, currentOptions(), this);
     win->show();
 }
 

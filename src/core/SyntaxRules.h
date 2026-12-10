@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+#include <regex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,8 +15,15 @@ struct TokenRule {
     TokenType type;
 };
 
+struct CompiledRule {
+    std::regex re;
+    TokenType type;
+};
+
 struct SyntaxRules {
     std::vector<TokenRule> rules;
+    std::shared_ptr<std::vector<CompiledRule>> compiled;
+    void compile();
 };
 
 SyntaxRules syntaxRulesForExtension(const std::string& ext);

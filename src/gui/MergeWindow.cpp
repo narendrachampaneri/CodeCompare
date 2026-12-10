@@ -41,6 +41,13 @@ MergeWindow::MergeWindow(const QString& leftPath, const QString& rightPath,
         Theme::setMode(static_cast<ThemeMode>(a->data().toInt()));
         Theme::saveSettings();
     });
+    connect(qApp, &QApplication::paletteChanged, this, [tg]() {
+        int cur = static_cast<int>(Theme::mode());
+        for (QAction* a : tg->actions()) {
+            if (a->data().toInt() == cur && !a->isChecked())
+                a->setChecked(true);
+        }
+    });
 
     setupToolbar();
 

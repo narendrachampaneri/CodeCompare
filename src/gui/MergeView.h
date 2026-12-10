@@ -76,6 +76,7 @@ private:
     struct SearchState {
         QList<QTextEdit::ExtraSelection> leftSelections;
         QList<QTextEdit::ExtraSelection> rightSelections;
+        QString lastText;
         int currentMatch = -1;
         int totalMatches = 0;
     } search_;

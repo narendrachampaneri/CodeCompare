@@ -203,15 +203,33 @@ const std::unordered_map<std::string, SyntaxRules(*)()>& extensionMap() {
 
 } // namespace
 
+void SyntaxRules::compile() {
+    auto c = std::make_shared<std::vector<CompiledRule>>();
+    c->reserve(rules.size());
+    for (const auto& rule : rules) {
+        try {
+            c->push_back({std::regex(rule.pattern, std::regex::ECMAScript | std::regex::optimize),
+                          rule.type});
+        } catch (const std::regex_error&) {
+            // Skip invalid patterns
+        }
+    }
+    compiled = std::move(c);
+}
+
 SyntaxRules syntaxRulesForExtension(const std::string& ext) {
     const auto& m = extensionMap();
     auto it = m.find(ext);
-    if (it != m.end()) return it->second();
-    // Try lowercase
-    std::string lower = ext;
-    for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    it = m.find(lower);
-    if (it != m.end()) return it->second();
+    if (it == m.end()) {
+        std::string lower = ext;
+        for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        it = m.find(lower);
+    }
+    if (it != m.end()) {
+        SyntaxRules r = it->second();
+        r.compile();
+        return r;
+    }
     return {};
 }
 
@@ -226,21 +244,34 @@ std::vector<TokenSpan> tokenize(const SyntaxRules& rules, const std::string& lin
 
     std::vector<RawMatch> allMatches;
 
-    for (const auto& rule : rules.rules) {
-        try {
-            std::regex re(rule.pattern, std::regex::ECMAScript | std::regex::optimize);
-            auto it = std::sregex_iterator(line.begin(), line.end(), re);
+    if (rules.compiled && !rules.compiled->empty()) {
+        for (const auto& cr : *rules.compiled) {
+            auto it = std::sregex_iterator(line.begin(), line.end(), cr.re);
             auto endIt = std::sregex_iterator();
             for (; it != endIt; ++it) {
                 const auto& m = *it;
                 if (m.length() > 0) {
                     allMatches.push_back({static_cast<int>(m.position()),
                                           static_cast<int>(m.position() + m.length()),
-                                          rule.type});
+                                          cr.type});
                 }
             }
-        } catch (const std::regex_error&) {
-            // Skip invalid patterns
+        }
+    } else {
+        for (const auto& rule : rules.rules) {
+            try {
+                std::regex re(rule.pattern, std::regex::ECMAScript | std::regex::optimize);
+                auto it = std::sregex_iterator(line.begin(), line.end(), re);
+                auto endIt = std::sregex_iterator();
+                for (; it != endIt; ++it) {
+                    const auto& m = *it;
+                    if (m.length() > 0) {
+                        allMatches.push_back({static_cast<int>(m.position()),
+                                              static_cast<int>(m.position() + m.length()),
+                                              rule.type});
+                    }
+                }
+            } catch (const std::regex_error&) {}
         }
     }
 

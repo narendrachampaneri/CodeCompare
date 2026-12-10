@@ -514,13 +514,14 @@ void MergeView::performSearch(const QString& text, bool forward, bool caseSensit
     }
 
     int idx = search_.currentMatch;
-    if (forward)
-        idx = (idx + 1) % total;
-    else
-        idx = (idx - 1 + total) % total;
-
-    if (leftSels.size() + rightSels.size() != search_.leftSelections.size() + search_.rightSelections.size())
+    if (text != search_.lastText) {
         idx = 0;
+        search_.lastText = text;
+    } else if (forward) {
+        idx = (idx + 1) % total;
+    } else {
+        idx = (idx - 1 + total) % total;
+    }
 
     search_.currentMatch = idx;
     search_.totalMatches = total;

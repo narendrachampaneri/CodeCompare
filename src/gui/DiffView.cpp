@@ -480,15 +480,14 @@ void DiffView::performSearch(const QString& text, bool forward, bool caseSensiti
 
     // Determine current match index
     int idx = search_.currentMatch;
-    if (forward) {
+    if (text != search_.lastText) {
+        idx = 0;
+        search_.lastText = text;
+    } else if (forward) {
         idx = (idx + 1) % total;
     } else {
         idx = (idx - 1 + total) % total;
     }
-
-    // If text changed, reset to 0
-    if (leftSels.size() + rightSels.size() != search_.leftSelections.size() + search_.rightSelections.size())
-        idx = 0;
 
     search_.currentMatch = idx;
     search_.totalMatches = total;
