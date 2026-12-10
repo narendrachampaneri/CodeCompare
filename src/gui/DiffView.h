@@ -4,11 +4,13 @@
 #include "Types.h"
 
 #include <QFutureWatcher>
+#include <QTextEdit>
 #include <QWidget>
 #include <atomic>
 #include <memory>
 
 class DiffPane;
+class FindBar;
 class OverviewBar;
 class QLabel;
 
@@ -56,6 +58,7 @@ private:
     DiffPane* left_;
     DiffPane* right_;
     OverviewBar* overview_;
+    FindBar* findBar_;
 
     std::shared_ptr<std::atomic<bool>> cancel_;
     quint64 generation_ = 0;
@@ -64,4 +67,13 @@ private:
     QString leftPath_, rightPath_, displayName_, note_;
     cc::CompareOptions options_;
     int current_ = -1;
+
+    void performSearch(const QString& text, bool forward, bool caseSensitive);
+    void clearSearchHighlights();
+    struct SearchState {
+        QList<QTextEdit::ExtraSelection> leftSelections;
+        QList<QTextEdit::ExtraSelection> rightSelections;
+        int currentMatch = -1;
+        int totalMatches = 0;
+    } search_;
 };

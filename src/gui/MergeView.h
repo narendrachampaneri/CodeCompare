@@ -3,9 +3,11 @@
 #include "Types.h"
 #include "MergeModel.h"
 
+#include <QTextEdit>
 #include <QWidget>
 #include <memory>
 
+class FindBar;
 class MergePane;
 class OverviewBar;
 class QLabel;
@@ -61,10 +63,20 @@ private:
     MergePane* left_;
     MergePane* right_;
     OverviewBar* overview_;
+    FindBar* findBar_;
 
     std::unique_ptr<cc::MergeModel> model_;
     QString leftPath_, rightPath_, displayName_;
     cc::CompareOptions options_;
     int current_ = -1;
     bool wasDirty_ = false;
+
+    void performSearch(const QString& text, bool forward, bool caseSensitive);
+    void clearSearchHighlights();
+    struct SearchState {
+        QList<QTextEdit::ExtraSelection> leftSelections;
+        QList<QTextEdit::ExtraSelection> rightSelections;
+        int currentMatch = -1;
+        int totalMatches = 0;
+    } search_;
 };
