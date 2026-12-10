@@ -4,6 +4,7 @@
 #include "IgnoreRules.h"
 #include "MergeModel.h"
 #include "Report.h"
+#include "SyntaxRules.h"
 #include "TextDecode.h"
 
 #include <fstream>
@@ -515,6 +516,83 @@ static void testMergeUndoRestoresResolved() {
     CHECK(!m.isResolved(1));
 }
 
+static void testSyntaxRules() {
+    using namespace cc;
+    // Known extension returns non-empty rules
+    auto cpp = syntaxRulesForExtension(".cpp");
+    CHECK(!cpp.rules.empty());
+    // Unknown extension returns empty
+    auto unk = syntaxRulesForExtension(".xyz123");
+    CHECK(unk.rules.empty());
+    // Also check .h, .py, .js
+    CHECK(!syntaxRulesForExtension(".h").rules.empty());
+    CHECK(!syntaxRulesForExtension(".py").rules.empty());
+    CHECK(!syntaxRulesForExtension(".js").rules.empty());
+
+    // tokenize: "int x = 42;" should find Number token for "42"
+    {
+        auto tokens = tokenize(cpp, "int x = 42;");
+        CHECK(!tokens.empty());
+        bool foundNumber = false;
+        for (const auto& t : tokens) {
+            if (t.first == TokenType::Number && t.second.first == 8 && t.second.second == 10)
+                foundNumber = true;
+        }
+        CHECK(foundNumber);
+        // Keywords inside strings should not match
+        auto strTokens = tokenize(cpp, "\"int float void\"");
+        bool foundKeywordInString = false;
+        for (const auto& t : strTokens) {
+            if (t.first == TokenType::Keyword) foundKeywordInString = true;
+        }
+        CHECK(!foundKeywordInString);
+    }
+
+    // Python: "def" keyword
+    {
+        auto py = syntaxRulesForExtension(".py");
+        auto pyTokens = tokenize(py, "def hello():");
+        bool foundKw = false;
+        for (const auto& t : pyTokens) {
+            if (t.first == TokenType::Keyword && t.second.first == 0 && t.second.second == 3)
+                foundKw = true;
+        }
+        CHECK(foundKw);
+    }
+
+    // JSON: key (matched as Keyword), value string, and number
+    {
+        auto json = syntaxRulesForExtension(".json");
+        CHECK(!json.rules.empty());
+        // Key-value: "key": matches as Keyword, 123 as Number
+        auto jTokens = tokenize(json, "\"key\": 123");
+        bool foundKey = false, foundNum = false;
+        for (const auto& t : jTokens) {
+            if (t.first == TokenType::Keyword) foundKey = true;
+            if (t.first == TokenType::Number) foundNum = true;
+        }
+        CHECK(foundKey);
+        CHECK(foundNum);
+        // Value string: "hello" (not followed by :) matches as String
+        auto jTokens2 = tokenize(json, "\"key\": \"hello\"");
+        bool foundStr = false;
+        for (const auto& t : jTokens2) {
+            if (t.first == TokenType::String) foundStr = true;
+        }
+        CHECK(foundStr);
+    }
+
+    // C++ comment
+    {
+        auto tokens = tokenize(cpp, "x = 1; // comment here");
+        bool foundComment = false;
+        for (const auto& t : tokens) {
+            if (t.first == TokenType::Comment) foundComment = true;
+        }
+        CHECK(foundComment);
+    }
+}
+
 int main() {
     testGlob();
     testDecode();
@@ -529,6 +607,7 @@ int main() {
     testMergeSave();
     testMergeSaveClearsDirty();
     testMergeUndoRestoresResolved();
+    testSyntaxRules();
     if (g_failed) {
         std::cerr << g_failed << " of " << g_checks << " checks FAILED\n";
         return 1;

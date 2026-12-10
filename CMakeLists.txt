@@ -39,6 +39,7 @@ add_library(cc_core STATIC
     src/core/FolderCompare.h src/core/FolderCompare.cpp
     src/core/Report.h        src/core/Report.cpp
     src/core/MergeModel.h    src/core/MergeModel.cpp
+    src/core/SyntaxRules.h   src/core/SyntaxRules.cpp
 )
 target_include_directories(cc_core PUBLIC src/core)
 # GCC 8 needs stdc++fs for <filesystem>
