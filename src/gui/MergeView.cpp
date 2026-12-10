@@ -1,9 +1,11 @@
 #include "MergeView.h"
 
 #include "Diff.h"
+#include "DiffHighlighter.h"
 #include "MergePane.h"
 #include "OverviewBar.h"
 #include "PathUtil.h"
+#include "SyntaxRules.h"
 #include "Theme.h"
 
 #include <QDir>
@@ -304,6 +306,19 @@ void MergeView::render() {
     }
     lc.endEditBlock();
     rc.endEditBlock();
+
+    // Attach syntax highlighters
+    {
+        const QString ext = QFileInfo(displayName_).suffix();
+        if (!ext.isEmpty()) {
+            const cc::SyntaxRules rules = cc::syntaxRulesForExtension(
+                QStringLiteral(".%1").arg(ext.toLower()).toStdString());
+            if (!rules.rules.empty()) {
+                new DiffHighlighter(rules, ldoc);
+                new DiffHighlighter(rules, rdoc);
+            }
+        }
+    }
 
     left_->setDiffDocument(ldoc, static_cast<int>(r.left.lines.size()));
     right_->setDiffDocument(rdoc, static_cast<int>(rightFile.lines.size()));

@@ -1,9 +1,11 @@
 #include "DiffView.h"
 
 #include "Diff.h"
+#include "DiffHighlighter.h"
 #include "DiffPane.h"
 #include "OverviewBar.h"
 #include "PathUtil.h"
+#include "SyntaxRules.h"
 #include "Theme.h"
 
 #include <QFileInfo>
@@ -315,6 +317,19 @@ void DiffView::render(std::shared_ptr<const cc::FileDiffResult> r) {
     }
     lc.endEditBlock();
     rc.endEditBlock();
+
+    // Attach syntax highlighters before setting documents on panes
+    {
+        const QString ext = QFileInfo(displayName_).suffix();
+        if (!ext.isEmpty()) {
+            const cc::SyntaxRules rules = cc::syntaxRulesForExtension(
+                QStringLiteral(".%1").arg(ext.toLower()).toStdString());
+            if (!rules.rules.empty()) {
+                new DiffHighlighter(rules, ldoc);
+                new DiffHighlighter(rules, rdoc);
+            }
+        }
+    }
 
     left_->setDiffDocument(ldoc, static_cast<int>(r->left.lines.size()));
     right_->setDiffDocument(rdoc, static_cast<int>(r->right.lines.size()));
