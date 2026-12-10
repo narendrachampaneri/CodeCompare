@@ -2,8 +2,50 @@
 
 #include <QApplication>
 #include <QPalette>
+#include <QSettings>
+#include <QStyleHints>
 
 namespace {
+
+ThemeMode g_mode = ThemeMode::System;
+
+QPalette lightPalette() {
+    QPalette pal;
+    pal.setColor(QPalette::Window, QColor(0xF0, 0xF0, 0xF0));
+    pal.setColor(QPalette::WindowText, Qt::black);
+    pal.setColor(QPalette::Base, Qt::white);
+    pal.setColor(QPalette::AlternateBase, QColor(0xF7, 0xF7, 0xF7));
+    pal.setColor(QPalette::ToolTipBase, QColor(0xFF, 0xFF, 0xDC));
+    pal.setColor(QPalette::ToolTipText, Qt::black);
+    pal.setColor(QPalette::Text, Qt::black);
+    pal.setColor(QPalette::Button, QColor(0xF0, 0xF0, 0xF0));
+    pal.setColor(QPalette::ButtonText, Qt::black);
+    pal.setColor(QPalette::BrightText, Qt::red);
+    pal.setColor(QPalette::Link, QColor(0x00, 0x68, 0xDA));
+    pal.setColor(QPalette::Highlight, QColor(0x30, 0x8C, 0xC6));
+    pal.setColor(QPalette::HighlightedText, Qt::white);
+    return pal;
+}
+
+QPalette darkPalette() {
+    QPalette pal;
+    pal.setColor(QPalette::Window, QColor(0x2D, 0x2D, 0x2D));
+    pal.setColor(QPalette::WindowText, QColor(0xE0, 0xE0, 0xE0));
+    pal.setColor(QPalette::Base, QColor(0x1E, 0x1E, 0x1E));
+    pal.setColor(QPalette::AlternateBase, QColor(0x2A, 0x2A, 0x2A));
+    pal.setColor(QPalette::ToolTipBase, QColor(0x2D, 0x2D, 0x2D));
+    pal.setColor(QPalette::ToolTipText, QColor(0xE0, 0xE0, 0xE0));
+    pal.setColor(QPalette::Text, QColor(0xE0, 0xE0, 0xE0));
+    pal.setColor(QPalette::Button, QColor(0x3C, 0x3C, 0x3C));
+    pal.setColor(QPalette::ButtonText, QColor(0xE0, 0xE0, 0xE0));
+    pal.setColor(QPalette::BrightText, QColor(0xFF, 0x44, 0x44));
+    pal.setColor(QPalette::Link, QColor(0x58, 0x9D, 0xF6));
+    pal.setColor(QPalette::Highlight, QColor(0x26, 0x4F, 0x78));
+    pal.setColor(QPalette::HighlightedText, QColor(0xE0, 0xE0, 0xE0));
+    pal.setColor(QPalette::Disabled, QPalette::Text, QColor(0x80, 0x80, 0x80));
+    pal.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(0x80, 0x80, 0x80));
+    return pal;
+}
 
 Theme makeTheme() {
     Theme t;
@@ -34,6 +76,14 @@ Theme makeTheme() {
         t.statusEquivalent = QColor(0x4A, 0x6F, 0x9C);
         t.statusError = QColor(0xC6, 0x28, 0x28);
         t.statusConflict = QColor(0x7B, 0x3F, 0xB5);
+
+        t.tokenKeyword = QColor(0x00, 0x00, 0xFF);
+        t.tokenType = QColor(0x26, 0x7F, 0x99);
+        t.tokenString = QColor(0xA3, 0x15, 0x15);
+        t.tokenComment = QColor(0x00, 0x80, 0x00);
+        t.tokenNumber = QColor(0x09, 0x86, 0x58);
+        t.tokenPreprocessor = QColor(0xAF, 0x00, 0xDB);
+        t.tokenAttribute = QColor(0x79, 0x5E, 0x26);
     } else {
         t.equalBg = pal.color(QPalette::Base);
         t.changedBg = QColor(0x4A, 0x3F, 0x1C);
@@ -58,6 +108,14 @@ Theme makeTheme() {
         t.statusEquivalent = QColor(0x8A, 0xB4, 0xE6);
         t.statusError = QColor(0xF2, 0x7C, 0x7C);
         t.statusConflict = QColor(0xC3, 0x9B, 0xF0);
+
+        t.tokenKeyword = QColor(0x56, 0x9C, 0xD6);
+        t.tokenType = QColor(0x4E, 0xC9, 0xB0);
+        t.tokenString = QColor(0xCE, 0x91, 0x78);
+        t.tokenComment = QColor(0x6A, 0x99, 0x55);
+        t.tokenNumber = QColor(0xB5, 0xCE, 0xA8);
+        t.tokenPreprocessor = QColor(0xC5, 0x86, 0xC0);
+        t.tokenAttribute = QColor(0xDC, 0xDC, 0xAA);
     }
     return t;
 }
@@ -72,6 +130,38 @@ Theme& instance() {
 const Theme& Theme::current() { return instance(); }
 
 void Theme::refresh() { instance() = makeTheme(); }
+
+void Theme::setMode(ThemeMode m) {
+    g_mode = m;
+    switch (m) {
+    case ThemeMode::Light:
+        QApplication::setPalette(lightPalette());
+        break;
+    case ThemeMode::Dark:
+        QApplication::setPalette(darkPalette());
+        break;
+    case ThemeMode::System:
+        QApplication::setPalette(QApplication::style()->standardPalette());
+        break;
+    }
+    refresh();
+}
+
+ThemeMode Theme::mode() { return g_mode; }
+
+void Theme::saveSettings() {
+    QSettings s;
+    s.setValue(QStringLiteral("theme"), static_cast<int>(g_mode));
+}
+
+void Theme::loadSettings() {
+    QSettings s;
+    int v = s.value(QStringLiteral("theme"), 0).toInt();
+    if (v >= 0 && v <= 2)
+        g_mode = static_cast<ThemeMode>(v);
+    else
+        g_mode = ThemeMode::System;
+}
 
 QColor Theme::statusColor(cc::EntryStatus s) const {
     switch (s) {

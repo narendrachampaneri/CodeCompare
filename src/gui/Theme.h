@@ -6,6 +6,8 @@
 
 #include <QColor>
 
+enum class ThemeMode { System = 0, Light = 1, Dark = 2 };
+
 struct Theme {
     bool dark = false;
 
@@ -25,8 +27,17 @@ struct Theme {
     QColor statusModified, statusOnlyLeft, statusOnlyRight, statusIdentical,
         statusEquivalent, statusError, statusConflict;
 
+    // Syntax token colours
+    QColor tokenKeyword, tokenType, tokenString, tokenComment,
+        tokenNumber, tokenPreprocessor, tokenAttribute;
+
     static const Theme& current();
     static void refresh();   // re-read the palette (e.g. after a system theme change)
+
+    static void setMode(ThemeMode m);
+    static ThemeMode mode();
+    static void saveSettings();
+    static void loadSettings();
 
     QColor statusColor(cc::EntryStatus s) const;
 };
